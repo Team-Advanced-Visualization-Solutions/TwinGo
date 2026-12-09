@@ -1,0 +1,431 @@
+// Package ui implements the two-panel Bubble Tea interface of TwinGo.
+package ui
+
+import (
+	"fmt"
+	"path"
+	"path/filepath"
+	"strings"
+
+	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/a-silaev/twingo/internal/fs"
+)
+
+// Model is the root Bubble Tea model: two independent panels, modal dialogs
+// and a status line. Keyboard-only control.
+type Model struct {
+	panels   [2]*panel
+	active   int
+	width    int
+	height   int
+	modal    *modalState
+	status   string
+	quitting bool
+}
+
+// NewModel creates the application model with both panels starting in dir.
+func NewModel(dir string) *Model {
+	m := &Model{width: 120, height: 30}
+	for i := range m.panels {
+		p := &panel{
+			fs:       fs.NewOSFileSystem(),
+			dir:      dir,
+			selected: map[string]bool{},
+			active:   i == 0,
+		}
+		if err := p.load(); err != nil {
+			m.status = err.Error()
+		}
+		m.panels[i] = p
+	}
+	return m
+}
+
+// panel is one side of the file manager. It browses either a real OS
+// directory or the inside of an archive (virtual filesystem).
+type panel struct {
+	fs          fs.FileSystem
+	dir         string // OS directory path
+	archivePath string // archive file being browsed ("" = plain OS directory)
+	innerDir    string // path inside the archive ("" = archive root)
+	parentDir   string // OS directory to return to when leaving the archive
+	entries     []fs.FileEntry
+	cursor      int // index into rows() (0 may be "..")
+	selected    map[string]bool
+	filter      string
+	showHidden  bool
+	active      bool
+}
+
+// row is a displayable line: either the ".." navigation entry or a file entry.
+type row struct {
+	entry fs.FileEntry
+	isUp  bool
+}
+
+func (m *Model) activePanel() *panel { return m.panels[m.active] }
+func (m *Model) otherPanel() *panel  { return m.panels[1-m.active] }
+
+func (p *panel) isArchive() bool { return p.archivePath != "" }
+
+// currentDir returns the current directory in the terms of the active fs.
+func (p *panel) currentDir() string {
+	if p.isArchive() {
+		return p.innerDir
+	}
+	return p.dir
+}
+
+// showUp reports whether the ".." row should be displayed.
+func (p *panel) showUp() bool {
+	if p.isArchive() {
+		return true
+	}
+	return filepath.Dir(p.dir) != p.dir
+}
+
+// rows builds the visible row list including the ".." navigation entry.
+func (p *panel) rows() []row {
+	rows := make([]row, 0, len(p.entries)+1)
+	if p.showUp() {
+		rows = append(rows, row{isUp: true, entry: fs.FileEntry{Name: "..", IsDir: true}})
+	}
+	for _, e := range p.entries {
+		rows = append(rows, row{entry: e})
+	}
+	return rows
+}
+
+// load refreshes the entry list applying hidden-file and filter rules.
+func (p *panel) load() error {
+	var entries []fs.FileEntry
+	var err error
+	if p.isArchive() {
+		entries, err = p.fs.List(p.innerDir)
+	} else {
+		entries, err = p.fs.List(p.dir)
+	}
+	if err != nil {
+		return err
+	}
+	filter := strings.ToLower(p.filter)
+	kept := entries[:0]
+	for _, e := range entries {
+		if !p.showHidden && strings.HasPrefix(e.Name, ".") {
+			continue
+		}
+		if filter != "" && !strings.Contains(strings.ToLower(e.Name), filter) {
+			continue
+		}
+		kept = append(kept, e)
+	}
+	p.entries = kept
+	rows := p.rows()
+	if p.cursor >= len(rows) {
+		p.cursor = len(rows) - 1
+	}
+	if p.cursor < 0 {
+		p.cursor = 0
+	}
+	return nil
+}
+
+// clearNav resets cursor and selection after navigation.
+func (p *panel) clearNav() {
+	p.cursor = 0
+	p.selected = map[string]bool{}
+}
+
+// moveCursor moves the cursor by delta, clamped to the row list.
+func (p *panel) moveCursor(delta int) {
+	n := len(p.rows())
+	if n == 0 {
+		return
+	}
+	p.cursor += delta
+	if p.cursor < 0 {
+		p.cursor = 0
+	}
+	if p.cursor >= n {
+		p.cursor = n - 1
+	}
+}
+
+// currentRow returns the row under the cursor.
+func (p *panel) currentRow() (row, bool) {
+	rows := p.rows()
+	if p.cursor < 0 || p.cursor >= len(rows) {
+		return row{}, false
+	}
+	return rows[p.cursor], true
+}
+
+// toggleSelection toggles the multi-select flag of the current entry.
+func (p *panel) toggleSelection() {
+	r, ok := p.currentRow()
+	if !ok || r.isUp {
+		return
+	}
+	if p.selected[r.entry.Name] {
+		delete(p.selected, r.entry.Name)
+	} else {
+		p.selected[r.entry.Name] = true
+	}
+}
+
+// selectedNames returns sorted selected entry names.
+func (p *panel) selectedNames() []string {
+	names := make([]string, 0, len(p.selected))
+	for name := range p.selected {
+		names = append(names, name)
+	}
+	sortStrings(names)
+	return names
+}
+
+// enter descends into the entry under the cursor: into a directory, into an
+// archive (opening it as a virtual filesystem), or up on the ".." row.
+func (p *panel) enter() error {
+	r, ok := p.currentRow()
+	if !ok {
+		return nil
+	}
+	if r.isUp {
+		return p.goUp()
+	}
+	if !r.entry.IsDir {
+		// Launching regular files is a later stage; ignore for now.
+		return nil
+	}
+	if isArchiveFile(r.entry.Name) {
+		if p.isArchive() {
+			return fmt.Errorf("nested archives are not supported")
+		}
+		archivePath := filepath.Join(p.dir, r.entry.Name)
+		afs, err := fs.NewArchiveFileSystem(archivePath)
+		if err != nil {
+			return err
+		}
+		p.fs = afs
+		p.archivePath = archivePath
+		p.parentDir = p.dir
+		p.innerDir = ""
+		p.clearNav()
+		return p.load()
+	}
+	if p.isArchive() {
+		p.innerDir = path.Join(p.innerDir, r.entry.Name)
+	} else {
+		p.dir = filepath.Join(p.dir, r.entry.Name)
+	}
+	p.clearNav()
+	return p.load()
+}
+
+// goUp moves one level up, or leaves the archive when at its root.
+func (p *panel) goUp() error {
+	if p.isArchive() {
+		if p.innerDir == "" {
+			p.fs = fs.NewOSFileSystem()
+			p.dir = p.parentDir
+			p.archivePath = ""
+			p.innerDir = ""
+			p.parentDir = ""
+		} else {
+			up := path.Dir(p.innerDir)
+			if up == "." {
+				up = ""
+			}
+			p.innerDir = up
+		}
+		p.clearNav()
+		return p.load()
+	}
+	if !p.showUp() {
+		return nil
+	}
+	p.dir = filepath.Dir(p.dir)
+	p.clearNav()
+	return p.load()
+}
+
+// title returns the panel title shown in the header.
+func (p *panel) title() string {
+	if p.isArchive() {
+		base := filepath.Base(p.archivePath)
+		if p.innerDir == "" {
+			return base + " (archive)"
+		}
+		return base + ":/" + p.innerDir
+	}
+	return p.dir
+}
+
+// isArchiveFile reports whether name looks like a supported archive.
+func isArchiveFile(name string) bool {
+	lower := strings.ToLower(name)
+	return strings.HasSuffix(lower, ".zip") ||
+		strings.HasSuffix(lower, ".tar") ||
+		strings.HasSuffix(lower, ".tar.gz") ||
+		strings.HasSuffix(lower, ".tgz")
+}
+
+// sortStrings sorts names in place (kept separate to avoid importing sort here).
+func sortStrings(names []string) {
+	for i := 1; i < len(names); i++ {
+		for j := i; j > 0 && strings.ToLower(names[j]) < strings.ToLower(names[j-1]); j-- {
+			names[j], names[j-1] = names[j-1], names[j]
+		}
+	}
+}
+
+// Update implements tea.Model.
+func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if size, ok := msg.(tea.WindowSizeMsg); ok {
+		m.width, m.height = size.Width, size.Height
+		return m, nil
+	}
+	if m.modal != nil {
+		return m.updateModal(msg)
+	}
+	keyMsg, ok := msg.(tea.KeyMsg)
+	if !ok {
+		return m, nil
+	}
+	return m.handleKey(keyMsg)
+}
+
+// handleKey dispatches global keyboard commands.
+func (m *Model) handleKey(keyMsg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	p := m.activePanel()
+	switch keyMsg.String() {
+	case "tab":
+		m.active = 1 - m.active
+		m.panels[0].active = m.active == 0
+		m.panels[1].active = m.active == 1
+	case "up", "k":
+		p.moveCursor(-1)
+	case "down", "j":
+		p.moveCursor(1)
+	case "enter":
+		if err := p.enter(); err != nil {
+			m.status = err.Error()
+		} else {
+			m.status = ""
+		}
+	case "backspace":
+		if err := p.goUp(); err != nil {
+			m.status = err.Error()
+		} else {
+			m.status = ""
+		}
+	case " ", "insert":
+		p.toggleSelection()
+	case "/":
+		m.openFilterModal()
+	case "ctrl+h", "alt+.":
+		p.showHidden = !p.showHidden
+		if err := p.load(); err != nil {
+			m.status = err.Error()
+		}
+	case "esc":
+		p.selected = map[string]bool{}
+	case "f3":
+		if err := m.openViewer(); err != nil {
+			m.status = err.Error()
+		}
+	case "f5":
+		m.openCopyModal()
+	case "f6":
+		m.openRenameModal()
+	case "f7":
+		m.openMkdirModal()
+	case "f8":
+		m.openDeleteModal()
+	case "f10", "ctrl+c":
+		m.quitting = true
+		return m, tea.Quit
+	}
+	return m, nil
+}
+
+// updateModal routes key events to the active modal dialog.
+func (m *Model) updateModal(msg tea.Msg) (tea.Model, tea.Cmd) {
+	keyMsg, ok := msg.(tea.KeyMsg)
+	if !ok {
+		return m, nil
+	}
+	mod := m.modal
+	switch mod.kind {
+	case modalFilter:
+		var cmd tea.Cmd
+		mod.input, cmd = mod.input.Update(msg)
+		p := m.activePanel()
+		p.filter = mod.input.Value()
+		if err := p.load(); err != nil {
+			m.status = err.Error()
+		}
+		switch keyMsg.String() {
+		case "enter":
+			m.modal = nil
+		case "esc":
+			p.filter = ""
+			if err := p.load(); err != nil {
+				m.status = err.Error()
+			}
+			m.modal = nil
+		}
+		return m, cmd
+	case modalInput:
+		var cmd tea.Cmd
+		mod.input, cmd = mod.input.Update(msg)
+		switch keyMsg.String() {
+		case "enter":
+			m.modal = nil
+			if err := mod.submit(mod.input.Value()); err != nil {
+				m.status = err.Error()
+			} else {
+				m.status = ""
+			}
+			return m, nil
+		case "esc":
+			m.modal = nil
+			return m, nil
+		}
+		return m, cmd
+	case modalConfirm:
+		switch keyMsg.String() {
+		case "y", "Y", "enter":
+			m.modal = nil
+			if err := mod.action(); err != nil {
+				m.status = err.Error()
+			} else {
+				m.status = mod.successMessage
+			}
+			return m, nil
+		case "n", "N", "esc":
+			m.modal = nil
+		}
+		return m, nil
+	case modalViewer:
+		switch keyMsg.String() {
+		case "up", "k":
+			mod.viewport.LineUp(1)
+		case "down", "j":
+			mod.viewport.LineDown(1)
+		case "pgup":
+			mod.viewport.ViewUp()
+		case "pgdown":
+			mod.viewport.ViewDown()
+		case "home":
+			mod.viewport.GotoTop()
+		case "end":
+			mod.viewport.GotoBottom()
+		case "esc", "q", "enter":
+			m.modal = nil
+		}
+		return m, nil
+	}
+	return m, nil
+}

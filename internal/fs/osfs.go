@@ -106,6 +106,15 @@ func (f *OSFileSystem) Copy(src, dst string) error {
 	return nil
 }
 
+// CopyFile copies a single file from src to dst with the source permissions.
+func (f *OSFileSystem) CopyFile(src, dst string) error {
+	info, err := os.Stat(src)
+	if err != nil {
+		return err
+	}
+	return copyFile(src, dst, info.Mode().Perm())
+}
+
 func copyFile(src, dst string, perm os.FileMode) error {
 	in, err := os.Open(src)
 	if err != nil {
