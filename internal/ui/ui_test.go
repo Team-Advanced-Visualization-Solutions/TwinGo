@@ -375,3 +375,79 @@ func TestCommandLinePromptShowsActivePanelDir(t *testing.T) {
 		t.Fatalf("active command line must show the current path, got %q", m.View().Content)
 	}
 }
+
+func TestBrokenArchiveIsHandledGracefully(t *testing.T) {
+	root := t.TempDir()
+	broken := filepath.Join(root, "broken.zip")
+	if err := os.WriteFile(broken, []byte("not a real zip file"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m := NewModel(root)
+	send(m, specialKey(tea.KeyDown)) // cursor on broken.zip
+	send(m, specialKey(tea.KeyEnter))
+	if m.activePanel().isArchive() {
+		t.Fatalf("broken archive must not be opened")
+	}
+	if m.status == "" {
+		t.Fatalf("broken archive must report an error in the status line")
+	}
+	// The application must keep working after the error.
+	send(m, specialKey(tea.KeyDown))
+	r, ok := m.activePanel().currentRow()
+	if !ok {
+		t.Fatalf("navigation must still work after a broken archive")
+	}
+	_ = r
+}
+
+func TestPermissionDeniedIsHandledGracefully(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root bypasses file permissions")
+	}
+	root := t.TempDir()
+	locked := filepath.Join(root, "locked")
+	if err := os.Mkdir(locked, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
+
+	m := NewModel(root)
+	send(m, specialKey(tea.KeyDown)) // cursor on locked dir
+	send(m, specialKey(tea.KeyEnter))
+	if m.status == "" {
+		t.Fatalf("entering an unreadable directory must report an error")
+	}
+	// The application must keep working after the error.
+	send(m, specialKey(tea.KeyEscape))
+	send(m, specialKey(tea.KeyUp))
+}
+
+func TestWindowSizeResizesLayout(t *testing.T) {
+	root := makeTree(t)
+	m := NewModel(root)
+	send(m, tea.WindowSizeMsg{Width: 120, Height: 30})
+	big := m.listHeight()
+	send(m, tea.WindowSizeMsg{Width: 120, Height: 40})
+	if m.listHeight() <= big {
+		t.Fatalf("list height must grow with the terminal (was %d)", big)
+	}
+	send(m, tea.WindowSizeMsg{Width: 60, Height: 10})
+	if m.listHeight() < 3 || m.panelWidth() < 20 {
+		t.Fatalf("layout must clamp to minimal sizes on a small terminal")
+	}
+}
+
+func TestWindowSizeResizesOpenViewer(t *testing.T) {
+	root := makeTree(t)
+	m := NewModel(root)
+	send(m, specialKey(tea.KeyDown)) // sub dir -> down to a.txt
+	send(m, specialKey(tea.KeyDown))
+	send(m, specialKey(tea.KeyF3))
+	if m.modal == nil || m.modal.kind != modalViewer {
+		t.Fatalf("F3 must open the viewer")
+	}
+	send(m, tea.WindowSizeMsg{Width: 120, Height: 40})
+	if m.modal.viewport.Height() <= 0 {
+		t.Fatalf("viewer must remain valid after resize")
+	}
+}

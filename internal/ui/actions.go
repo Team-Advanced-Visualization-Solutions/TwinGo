@@ -46,6 +46,15 @@ func newTextInput(value, prompt string) textinput.Model {
 	return ti
 }
 
+// resize adapts modal components to the current terminal size.
+func (mod *modalState) resize(width, height int) {
+	if mod.kind == modalViewer {
+		mod.viewport.SetWidth(width)
+		mod.viewport.SetHeight(height)
+	}
+	mod.input.SetWidth(width)
+}
+
 // openFilterModal opens the real-time filter dialog.
 func (m *Model) openFilterModal() {
 	p := m.activePanel()

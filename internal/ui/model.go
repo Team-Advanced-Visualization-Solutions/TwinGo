@@ -301,6 +301,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if size, ok := msg.(tea.WindowSizeMsg); ok {
 		m.width, m.height = size.Width, size.Height
 		m.cmdline.SetWidth(m.width - 2)
+		if m.modal != nil {
+			m.modal.resize(m.panelWidth(), m.listHeight())
+		}
 		return m, nil
 	}
 	if done, ok := msg.(execDoneMsg); ok {
