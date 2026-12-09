@@ -41,7 +41,7 @@ func (m *Model) panelWidth() int {
 
 // listHeight returns the number of file rows visible per panel.
 func (m *Model) listHeight() int {
-	h := m.height - 4 // title + status + help + 1 spare
+	h := m.height - 5 // title + status + help + command line + 1 spare
 	if h < 3 {
 		h = 3
 	}
@@ -78,7 +78,16 @@ func (m *Model) renderMain() string {
 		statusLine = errorStyle.Render(status)
 	}
 	help := helpStyle.Render(helpLine)
-	return fmt.Sprintf("%s\n%s\n%s", body, statusLine, help)
+	return fmt.Sprintf("%s\n%s\n%s\n%s", body, statusLine, help, m.renderCommandLine())
+}
+
+// renderCommandLine draws the bottom command line: the input when active
+// (Ctrl+A), otherwise the current path prompt like in mc.
+func (m *Model) renderCommandLine() string {
+	if m.cmdlineActive {
+		return m.cmdline.View()
+	}
+	return statusStyle.Render(m.activePanel().currentDir() + "$")
 }
 
 // renderPanel draws one panel with its title and file rows.

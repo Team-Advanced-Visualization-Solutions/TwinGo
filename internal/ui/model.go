@@ -11,6 +11,7 @@ import (
 
 	"github.com/a-silaev/twingo/internal/editor"
 	"github.com/a-silaev/twingo/internal/fs"
+	"github.com/a-silaev/twingo/internal/term"
 )
 
 // Model is the root Bubble Tea model: two independent panels, modal dialogs
@@ -24,11 +25,19 @@ type Model struct {
 	status   string
 	quitting bool
 	editor   *editor.Model // non-nil while the built-in editor (F4) is open
+
+	cmdline       term.CommandLine // bottom command line (Ctrl+A)
+	cmdlineActive bool             // true while the command line has focus
 }
+
+// execDoneMsg reports the result of a foreground process (command line or
+// Ctrl+O shell) started via tea.ExecProcess.
+type execDoneMsg struct{ err error }
 
 // NewModel creates the application model with both panels starting in dir.
 func NewModel(dir string) *Model {
-	m := &Model{width: 120, height: 30}
+	m := &Model{width: 120, height: 30, cmdline: term.NewCommandLine()}
+	m.cmdline.SetWidth(m.width - 2)
 	for i := range m.panels {
 		p := &panel{
 			fs:       fs.NewOSFileSystem(),
@@ -291,7 +300,19 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	if size, ok := msg.(tea.WindowSizeMsg); ok {
 		m.width, m.height = size.Width, size.Height
+		m.cmdline.SetWidth(m.width - 2)
 		return m, nil
+	}
+	if done, ok := msg.(execDoneMsg); ok {
+		if done.err != nil {
+			m.status = done.err.Error()
+		} else {
+			m.status = ""
+		}
+		return m, nil
+	}
+	if m.cmdlineActive {
+		return m.updateCommandLine(msg)
 	}
 	if m.modal != nil {
 		return m.updateModal(msg)
@@ -356,11 +377,55 @@ func (m *Model) handleKey(keyMsg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.openMkdirModal()
 	case "f8":
 		m.openDeleteModal()
+	case "ctrl+a":
+		m.cmdlineActive = true
+		m.cmdline.SetPrompt(p.currentDir() + "$ ")
+		return m, m.cmdline.Focus()
+	case "ctrl+o":
+		// The shell always starts in the panel's real OS directory; inside an
+		// archive p.dir still points at the directory containing the archive.
+		cmd := term.Shell(p.dir)
+		return m, tea.ExecProcess(cmd, func(err error) tea.Msg {
+			return execDoneMsg{err: err}
+		})
 	case "f10", "ctrl+c":
 		m.quitting = true
 		return m, tea.Quit
 	}
 	return m, nil
+}
+
+// updateCommandLine routes keys to the bottom command line while it is
+// active: Enter executes the command in the active panel directory, Esc
+// cancels, everything else edits the input.
+func (m *Model) updateCommandLine(msg tea.Msg) (tea.Model, tea.Cmd) {
+	kp, ok := msg.(tea.KeyPressMsg)
+	if !ok {
+		return m, nil
+	}
+	switch kp.Keystroke() {
+	case "enter":
+		line := strings.TrimSpace(m.cmdline.Value())
+		m.cmdlineActive = false
+		m.cmdline.Blur()
+		m.cmdline.Record(line)
+		m.cmdline.Clear()
+		if line == "" {
+			return m, nil
+		}
+		cmd := term.Command(m.activePanel().dir, line)
+		return m, tea.ExecProcess(cmd, func(err error) tea.Msg {
+			return execDoneMsg{err: err}
+		})
+	case "esc":
+		m.cmdlineActive = false
+		m.cmdline.Blur()
+		m.cmdline.Clear()
+		return m, nil
+	}
+	updated, cmd := m.cmdline.Update(msg)
+	m.cmdline = updated
+	return m, cmd
 }
 
 // updateModal routes key events to the active modal dialog.

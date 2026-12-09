@@ -303,3 +303,75 @@ func TestF4RejectsInsideArchive(t *testing.T) {
 		t.Fatalf("status must explain the rejection, got %q", m.status)
 	}
 }
+
+func TestCommandLineActivateAndExecute(t *testing.T) {
+	root := makeTree(t)
+	m := NewModel(root)
+	send(m, tea.KeyPressMsg{Code: 'a', Mod: tea.ModCtrl})
+	if !m.cmdlineActive {
+		t.Fatalf("Ctrl+A must activate the command line")
+	}
+	// Type "ls" into the command line.
+	for _, r := range "ls" {
+		send(m, key(string(r)))
+	}
+	updated, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	m = updated.(*Model)
+	if m.cmdlineActive {
+		t.Fatalf("Enter must deactivate the command line")
+	}
+	if cmd == nil {
+		t.Fatalf("Enter must produce an ExecProcess command")
+	}
+	if len(m.cmdline.Value()) != 0 {
+		t.Fatalf("command line must be cleared after execute")
+	}
+}
+
+func TestCommandLineEscCancels(t *testing.T) {
+	root := makeTree(t)
+	m := NewModel(root)
+	send(m, tea.KeyPressMsg{Code: 'a', Mod: tea.ModCtrl})
+	for _, r := range "rm" {
+		send(m, key(string(r)))
+	}
+	send(m, specialKey(tea.KeyEscape))
+	if m.cmdlineActive {
+		t.Fatalf("Esc must deactivate the command line")
+	}
+	if m.cmdline.Value() != "" {
+		t.Fatalf("Esc must clear the command line")
+	}
+}
+
+func TestCommandLineEmptyEnterDoesNothing(t *testing.T) {
+	root := makeTree(t)
+	m := NewModel(root)
+	send(m, tea.KeyPressMsg{Code: 'a', Mod: tea.ModCtrl})
+	updated, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	m = updated.(*Model)
+	if cmd != nil {
+		t.Fatalf("empty command must not produce a process command")
+	}
+	if m.cmdlineActive {
+		t.Fatalf("Enter must deactivate even on empty input")
+	}
+}
+
+func TestCtrlOShellReturnsCommand(t *testing.T) {
+	root := makeTree(t)
+	m := NewModel(root)
+	_, cmd := m.Update(tea.KeyPressMsg{Code: 'o', Mod: tea.ModCtrl})
+	if cmd == nil {
+		t.Fatalf("Ctrl+O must produce a shell ExecProcess command")
+	}
+}
+
+func TestCommandLinePromptShowsActivePanelDir(t *testing.T) {
+	root := makeTree(t)
+	m := NewModel(root)
+	send(m, tea.KeyPressMsg{Code: 'a', Mod: tea.ModCtrl})
+	if !strings.Contains(m.View().Content, root+"$") && !strings.Contains(m.View().Content, root) {
+		t.Fatalf("active command line must show the current path, got %q", m.View().Content)
+	}
+}
