@@ -1,8 +1,10 @@
 package ui
 
 import (
+	"archive/zip"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -225,3 +227,79 @@ func TestQuitOnF10(t *testing.T) {
 }
 
 var _ fs.FileSystem = fs.NewOSFileSystem()
+
+func TestF4OpensEditorAndSavesFile(t *testing.T) {
+	root := makeTree(t)
+	m := NewModel(root)
+	send(m, specialKey(tea.KeyDown)) // sub dir
+	send(m, specialKey(tea.KeyDown)) // a.txt
+	send(m, specialKey(tea.KeyF4))
+	if m.editor == nil {
+		t.Fatalf("F4 must open the editor for a regular file")
+	}
+	send(m, key("z")) // type into the buffer
+	send(m, tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl}) // Ctrl+S saves
+	send(m, specialKey(tea.KeyEscape))                    // dirty -> confirm
+	send(m, key("y"))                                     // confirm exit
+	if m.editor != nil {
+		t.Fatalf("editor must close after exit confirmation")
+	}
+	data, err := os.ReadFile(filepath.Join(root, "a.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "aaaz" {
+		t.Fatalf("saved content = %q, want %q", string(data), "aaaz")
+	}
+}
+
+func TestF4RejectsNonFileRows(t *testing.T) {
+	root := makeTree(t)
+	m := NewModel(root)
+	// Cursor starts on "..".
+	send(m, specialKey(tea.KeyF4))
+	if m.editor != nil {
+		t.Fatalf("F4 must not open the editor on the '..' row")
+	}
+	if !strings.Contains(m.status, "regular files") {
+		t.Fatalf("status must explain the rejection, got %q", m.status)
+	}
+}
+
+func TestF4RejectsInsideArchive(t *testing.T) {
+	root := t.TempDir()
+	zipPath := filepath.Join(root, "test.zip")
+	f, err := os.Create(zipPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := zip.NewWriter(f)
+	fw, err := w.Create("inner.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fw.Write([]byte("data")); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	m := NewModel(root)
+	send(m, specialKey(tea.KeyDown)) // test.zip
+	send(m, specialKey(tea.KeyEnter)) // enter the archive
+	if !m.activePanel().isArchive() {
+		t.Fatalf("panel must be inside the archive")
+	}
+	send(m, specialKey(tea.KeyDown)) // inner.txt
+	send(m, specialKey(tea.KeyF4))
+	if m.editor != nil {
+		t.Fatalf("F4 must not open the editor inside an archive")
+	}
+	if !strings.Contains(m.status, "archive") {
+		t.Fatalf("status must explain the rejection, got %q", m.status)
+	}
+}

@@ -9,6 +9,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/a-silaev/twingo/internal/editor"
 	"github.com/a-silaev/twingo/internal/fs"
 )
 
@@ -22,6 +23,7 @@ type Model struct {
 	modal    *modalState
 	status   string
 	quitting bool
+	editor   *editor.Model // non-nil while the built-in editor (F4) is open
 }
 
 // NewModel creates the application model with both panels starting in dir.
@@ -194,10 +196,8 @@ func (p *panel) enter() error {
 	if r.isUp {
 		return p.goUp()
 	}
-	if !r.entry.IsDir {
-		// Launching regular files is a later stage; ignore for now.
-		return nil
-	}
+	// Archives are files, so the archive check must come before the
+	// directory/plain-file distinction.
 	if isArchiveFile(r.entry.Name) {
 		if p.isArchive() {
 			return fmt.Errorf("nested archives are not supported")
@@ -213,6 +213,10 @@ func (p *panel) enter() error {
 		p.innerDir = ""
 		p.clearNav()
 		return p.load()
+	}
+	if !r.entry.IsDir {
+		// Launching regular files is a later stage; ignore for now.
+		return nil
 	}
 	if p.isArchive() {
 		p.innerDir = path.Join(p.innerDir, r.entry.Name)
@@ -282,6 +286,9 @@ func sortStrings(names []string) {
 
 // Update implements tea.Model.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if m.editor != nil {
+		return m.updateEditor(msg)
+	}
 	if size, ok := msg.(tea.WindowSizeMsg); ok {
 		m.width, m.height = size.Width, size.Height
 		return m, nil
@@ -334,6 +341,12 @@ func (m *Model) handleKey(keyMsg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "f3":
 		if err := m.openViewer(); err != nil {
 			m.status = err.Error()
+		}
+	case "f4":
+		if err := m.openEditor(); err != nil {
+			m.status = err.Error()
+		} else {
+			m.status = ""
 		}
 	case "f5":
 		m.openCopyModal()

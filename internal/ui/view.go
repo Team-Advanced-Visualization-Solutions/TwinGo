@@ -50,6 +50,9 @@ func (m *Model) listHeight() int {
 
 // View implements tea.Model.
 func (m *Model) View() tea.View {
+	if m.editor != nil {
+		return m.editor.View()
+	}
 	var content string
 	if m.modal != nil {
 		content = m.renderModal()
