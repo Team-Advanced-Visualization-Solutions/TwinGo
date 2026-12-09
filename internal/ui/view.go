@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 // Styles for the interface.
@@ -49,10 +49,20 @@ func (m *Model) listHeight() int {
 }
 
 // View implements tea.Model.
-func (m *Model) View() string {
+func (m *Model) View() tea.View {
+	var content string
 	if m.modal != nil {
-		return m.renderModal()
+		content = m.renderModal()
+	} else {
+		content = m.renderMain()
 	}
+	v := tea.NewView(content)
+	v.AltScreen = true
+	return v
+}
+
+// renderMain renders the two-panel layout without an open modal.
+func (m *Model) renderMain() string {
 	w := m.panelWidth()
 	left := m.renderPanel(m.panels[0], w)
 	right := m.renderPanel(m.panels[1], w)

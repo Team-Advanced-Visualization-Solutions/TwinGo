@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/a-silaev/twingo/internal/fs"
 )
@@ -29,12 +29,12 @@ func makeTree(t *testing.T) string {
 	return root
 }
 
-func key(s string) tea.KeyMsg {
-	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)}
+func key(s string) tea.KeyPressMsg {
+	return tea.KeyPressMsg{Code: rune(s[0]), Text: s}
 }
 
-func specialKey(t tea.KeyType) tea.KeyMsg {
-	return tea.KeyMsg{Type: t}
+func specialKey(code rune) tea.KeyPressMsg {
+	return tea.KeyPressMsg{Code: code}
 }
 
 func send(m *Model, msgs ...tea.Msg) *Model {
@@ -115,7 +115,7 @@ func TestHiddenFilesToggle(t *testing.T) {
 			t.Fatal("hidden file must not be listed by default")
 		}
 	}
-	send(m, tea.KeyMsg{Type: tea.KeyCtrlH})
+	send(m, tea.KeyPressMsg{Code: 'h', Mod: tea.ModCtrl})
 	for _, e := range m.activePanel().entries {
 		if e.Name == ".hidden" {
 			return
@@ -133,7 +133,7 @@ func TestFilterHidesNonMatching(t *testing.T) {
 		t.Fatal("filter modal must open on /")
 	}
 	for _, r := range []rune("b.tx") {
-		send(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+		send(m, tea.KeyPressMsg{Code: r, Text: string(r)})
 	}
 	p := m.activePanel()
 	if len(p.entries) != 1 || p.entries[0].Name != "b.txt" {
@@ -153,7 +153,7 @@ func TestDeleteRemovesFile(t *testing.T) {
 	m := NewModel(root)
 
 	send(m, specialKey(tea.KeyDown), specialKey(tea.KeyDown)) // cursor on a.txt
-	send(m, tea.KeyMsg{Type: tea.KeyF8})
+	send(m, tea.KeyPressMsg{Code: tea.KeyF8})
 	if m.modal == nil || m.modal.kind != modalConfirm {
 		t.Fatal("delete modal must open on F8")
 	}
@@ -167,12 +167,12 @@ func TestMkdirCreatesDirectory(t *testing.T) {
 	root := makeTree(t)
 	m := NewModel(root)
 
-	send(m, tea.KeyMsg{Type: tea.KeyF7})
+	send(m, tea.KeyPressMsg{Code: tea.KeyF7})
 	if m.modal == nil || m.modal.kind != modalInput {
 		t.Fatal("mkdir modal must open on F7")
 	}
 	for _, r := range []rune("newdir") {
-		send(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+		send(m, tea.KeyPressMsg{Code: r, Text: string(r)})
 	}
 	send(m, specialKey(tea.KeyEnter))
 	if !m.activePanel().fs.IsDir(filepath.Join(root, "newdir")) {
@@ -190,7 +190,7 @@ func TestCopyMovesFileToOtherPanel(t *testing.T) {
 	}
 
 	send(m, specialKey(tea.KeyDown), specialKey(tea.KeyDown)) // cursor on a.txt
-	send(m, tea.KeyMsg{Type: tea.KeyF5})
+	send(m, tea.KeyPressMsg{Code: tea.KeyF5})
 	if m.modal == nil || m.modal.kind != modalConfirm {
 		t.Fatal("copy modal must open on F5")
 	}
@@ -205,7 +205,7 @@ func TestViewOpensViewer(t *testing.T) {
 	m := NewModel(root)
 
 	send(m, specialKey(tea.KeyDown), specialKey(tea.KeyDown)) // cursor on a.txt
-	send(m, tea.KeyMsg{Type: tea.KeyF3})
+	send(m, tea.KeyPressMsg{Code: tea.KeyF3})
 	if m.modal == nil || m.modal.kind != modalViewer {
 		t.Fatal("viewer modal must open on F3")
 	}
@@ -218,7 +218,7 @@ func TestViewOpensViewer(t *testing.T) {
 func TestQuitOnF10(t *testing.T) {
 	root := makeTree(t)
 	m := NewModel(root)
-	send(m, tea.KeyMsg{Type: tea.KeyF10})
+	send(m, tea.KeyPressMsg{Code: tea.KeyF10})
 	if !m.quitting {
 		t.Fatal("model must be quitting after F10")
 	}

@@ -7,9 +7,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	"github.com/charmbracelet/bubbles/viewport"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/textinput"
+	"charm.land/bubbles/v2/viewport"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/a-silaev/twingo/internal/fs"
 )
@@ -87,7 +87,7 @@ func (m *Model) openViewer() error {
 			return err
 		}
 	}
-	vp := viewport.New(m.panelWidth(), m.listHeight())
+	vp := viewport.New(viewport.WithWidth(m.panelWidth()), viewport.WithHeight(m.listHeight()))
 	vp.SetContent(content)
 	m.modal = &modalState{
 		kind:     modalViewer,

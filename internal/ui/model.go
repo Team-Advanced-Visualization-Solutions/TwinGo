@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/a-silaev/twingo/internal/fs"
 )
@@ -289,15 +289,15 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.modal != nil {
 		return m.updateModal(msg)
 	}
-	keyMsg, ok := msg.(tea.KeyMsg)
+	keyPress, ok := msg.(tea.KeyPressMsg)
 	if !ok {
 		return m, nil
 	}
-	return m.handleKey(keyMsg)
+	return m.handleKey(keyPress)
 }
 
 // handleKey dispatches global keyboard commands.
-func (m *Model) handleKey(keyMsg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m *Model) handleKey(keyMsg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	p := m.activePanel()
 	switch keyMsg.String() {
 	case "tab":
@@ -320,7 +320,7 @@ func (m *Model) handleKey(keyMsg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		} else {
 			m.status = ""
 		}
-	case " ", "insert":
+	case " ", "space", "insert":
 		p.toggleSelection()
 	case "/":
 		m.openFilterModal()
@@ -352,10 +352,11 @@ func (m *Model) handleKey(keyMsg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 // updateModal routes key events to the active modal dialog.
 func (m *Model) updateModal(msg tea.Msg) (tea.Model, tea.Cmd) {
-	keyMsg, ok := msg.(tea.KeyMsg)
+	keyPress, ok := msg.(tea.KeyPressMsg)
 	if !ok {
 		return m, nil
 	}
+	keyMsg := keyPress
 	mod := m.modal
 	switch mod.kind {
 	case modalFilter:
@@ -411,13 +412,13 @@ func (m *Model) updateModal(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case modalViewer:
 		switch keyMsg.String() {
 		case "up", "k":
-			mod.viewport.LineUp(1)
+			mod.viewport.ScrollUp(1)
 		case "down", "j":
-			mod.viewport.LineDown(1)
+			mod.viewport.ScrollDown(1)
 		case "pgup":
-			mod.viewport.ViewUp()
+			mod.viewport.PageUp()
 		case "pgdown":
-			mod.viewport.ViewDown()
+			mod.viewport.PageDown()
 		case "home":
 			mod.viewport.GotoTop()
 		case "end":
