@@ -252,6 +252,46 @@ func TestDropdownSwapPanels(t *testing.T) {
 	}
 }
 
+// TestNamesAdaptToPanelWidth checks that the name column grows together
+// with the window: the same long name reaches further right on a wide
+// screen than on a narrow one (the terminal is resizable).
+func TestNamesAdaptToPanelWidth(t *testing.T) {
+	root := t.TempDir()
+	long := strings.Repeat("x", 120) + ".txt"
+	if err := os.WriteFile(filepath.Join(root, long), []byte("hi"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	render := func(w int) []string {
+		m := NewModel(root, i18n.T(i18n.En))
+		send(m, tea.WindowSizeMsg{Width: w, Height: 30})
+		return strings.Split(m.View().Content, "\n")
+	}
+	// Ellipsis column of the clipped long name on both screen widths.
+	nameCol := func(lines []string) int {
+		for _, l := range lines {
+			p := plain(l)
+			if strings.Contains(p, "xxx") && strings.Contains(p, "\u2026") {
+				return strings.Index(p, "\u2026")
+			}
+		}
+		return -1
+	}
+	narrow, wide := nameCol(render(60)), nameCol(render(120))
+	if narrow < 0 || wide < 0 {
+		t.Fatalf("long name must be clipped: narrow=%d wide=%d", narrow, wide)
+	}
+	if wide <= narrow {
+		t.Fatalf("name column must adapt to panel width: narrow=%d wide=%d", narrow, wide)
+	}
+	for _, w := range []int{60, 120} {
+		for _, l := range render(w) {
+			if got := lipgloss.Width(l); got != w {
+				t.Fatalf("width %d line %q: width %d, want %d", w, plain(l), got, w)
+			}
+		}
+	}
+}
+
 // TestLongNamesClipped checks that very long file and directory names are
 // clipped with an ellipsis inside the panel frame instead of breaking the
 // borders, in both list formats and on the cursor row.
