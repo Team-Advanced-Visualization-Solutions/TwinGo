@@ -34,14 +34,14 @@ type Strings struct {
 	EdNotFound          string // "Not found: %s"
 	EdSaveUnavailable   string
 	EdSaveFailed        string // "Save failed: %v"
-	EdSaved             string // "Saved %s"
+	EdSaved             string // "Saved"
 	EdExternalFailed    string // "External editor: %v"
 	EdExternalNeedsPath string
 	EdExternalFinished  string
 	EdReloadFailed      string // "Reload failed: %v"
 	EdReloaded          string
 	EdUnsaved           string // exit confirmation prompt
-	EdDirtyMarker       string // appended after the cursor position when dirty
+	EdDirtyMarker       string // shown on the bottom bar when the buffer is dirty
 
 	// Modal titles.
 	TitleHelp, TitleMenu, TitleView, TitleCopy, TitleRename, TitleMkdir, TitleDelete, TitleFilter string
@@ -91,14 +91,14 @@ var ru = &Strings{
 	EdNotFound:          "Не найдено: %s",
 	EdSaveUnavailable:   "Сохранение недоступно для этого файла",
 	EdSaveFailed:        "Ошибка сохранения: %v",
-	EdSaved:             "Сохранено %s",
+	EdSaved:             "Сохранено",
 	EdExternalFailed:    "Внешний редактор: %v",
 	EdExternalNeedsPath: "Внешнему редактору нужен реальный путь к файлу",
 	EdExternalFinished:  "Внешний редактор завершён",
 	EdReloadFailed:      "Ошибка перезагрузки: %v",
 	EdReloaded:          "Перезагружено после внешнего редактора",
 	EdUnsaved:           "Несохранённые изменения. Выйти без сохранения? (y/n)",
-	EdDirtyMarker:       " [Изменён]",
+	EdDirtyMarker:       "[Изменён]",
 
 	TitleHelp: "Справка", TitleMenu: "Меню", TitleView: "Просмотр", TitleCopy: "Копирование",
 	TitleRename: "Переименование / перемещение", TitleMkdir: "Создание каталога",
@@ -161,14 +161,14 @@ var en = &Strings{
 	EdNotFound:          "Not found: %s",
 	EdSaveUnavailable:   "Save is not available for this file",
 	EdSaveFailed:        "Save failed: %v",
-	EdSaved:             "Saved %s",
+	EdSaved:             "Saved",
 	EdExternalFailed:    "External editor: %v",
 	EdExternalNeedsPath: "External editor requires a real file path",
 	EdExternalFinished:  "External editor finished",
 	EdReloadFailed:      "Reload failed: %v",
 	EdReloaded:          "Reloaded after external editor",
 	EdUnsaved:           "Unsaved changes. Exit without saving? (y/n)",
-	EdDirtyMarker:       " [Modified]",
+	EdDirtyMarker:       "[Modified]",
 
 	TitleHelp: "Help", TitleMenu: "Menu", TitleView: "View", TitleCopy: "Copy",
 	TitleRename: "Rename / Move", TitleMkdir: "Create directory",

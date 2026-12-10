@@ -40,7 +40,38 @@ func TestDirtyFlag(t *testing.T) {
 		t.Fatalf("typing must mark the buffer dirty")
 	}
 	if !strings.Contains(m.View().Content, "[Modified]") {
-		t.Fatalf("title line must show the dirty marker, got %q", m.View().Content)
+		t.Fatalf("screen must show the dirty marker, got %q", m.View().Content)
+	}
+}
+
+// TestBottomBarStatus checks that the dirty marker and the saved message are
+// rendered on the bottom bar (right side) and never repeat the file name.
+func TestBottomBarStatus(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "b.txt")
+	save := func(content string) error { return os.WriteFile(path, []byte(content), 0o644) }
+	m := newTestModel(t, "hello", save)
+
+	m = send(m, press('x', "x"))
+	lines := strings.Split(m.View().Content, "\n")
+	if !strings.Contains(editorPlain(lines[len(lines)-1]), "[Modified]") {
+		t.Fatalf("bottom bar must show the dirty marker, got %q", m.View().Content)
+	}
+	if strings.Contains(editorPlain(lines[0]), "[Modified]") {
+		t.Fatal("title line must not show the dirty marker")
+	}
+
+	m = send(m, tea.KeyPressMsg{Code: 's', Text: "s", Mod: tea.ModCtrl})
+	if m.Dirty() {
+		t.Fatal("buffer must not be dirty after save")
+	}
+	lines = strings.Split(m.View().Content, "\n")
+	last := editorPlain(lines[len(lines)-1])
+	if !strings.Contains(last, "Saved") {
+		t.Fatalf("bottom bar must show the saved message, got %q", last)
+	}
+	if strings.Contains(last, "b.txt") {
+		t.Fatalf("saved message must not repeat the file name, got %q", last)
 	}
 }
 

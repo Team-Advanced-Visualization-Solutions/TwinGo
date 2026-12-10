@@ -1,7 +1,7 @@
 // Package editor implements the built-in full-screen text editor of TwinGo
-// (F4): a bubbles/textarea based editor with line numbers, a status bar,
-// Ctrl+S save, Ctrl+F search, Shift+F4 external $EDITOR support and an
-// exit confirmation for unsaved changes.
+// (F4): a frameless bubbles/textarea editor with a green title line, Ctrl+S
+// save, Ctrl+F search, Shift+F4 external $EDITOR support and an exit
+// confirmation for unsaved changes.
 package editor
 
 import (
@@ -65,10 +65,13 @@ func New(path, content string, save func(string) error, tr *i18n.Strings) Model 
 	ta.Focus()                 // accept input from the moment the editor is opened
 
 	// Paint the textarea with the deep blue background so the editor matches
-	// the viewer; the default cursor-line style would otherwise render black.
+	// the viewer. Base is inherited by every computed segment style (text,
+	// cursor line, end-of-buffer), so the whole buffer stays blue; without it
+	// the default cursor-line style would render black.
 	styles := ta.Styles()
 	bg := lipgloss.Color(config.DefaultPalette().Background)
 	for _, st := range []*textarea.StyleState{&styles.Focused, &styles.Blurred} {
+		st.Base = st.Base.Copy().Background(bg)
 		st.CursorLine = st.CursorLine.Copy().Background(bg)
 	}
 	ta.SetStyles(styles)
@@ -220,7 +223,7 @@ func (m *Model) doSave() {
 		return
 	}
 	m.original = m.ta.Value()
-	m.status = fmt.Sprintf(m.tr.EdSaved, m.path)
+	m.status = m.tr.EdSaved
 }
 
 // findNext searches for query starting at the current cursor position,
@@ -317,19 +320,20 @@ func (m *Model) resize() {
 	m.ta.MaxHeight = 0 // unlimited buffer height
 }
 
-// statusBar renders the status fragment appended to the green title line:
-// encoding, cursor position, dirty marker and the last status message.
+// statusBar renders the title fragment: encoding and cursor position. The
+// dirty marker and transient status messages live on the bottom bar.
 func (m Model) statusBar() string {
-	dirty := ""
+	return fmt.Sprintf("UTF-8 | Ln %d, Col %d", m.ta.Line()+1, m.ta.Column()+1)
+}
+
+// statusFragment renders the bottom-bar status: the dirty marker takes
+// precedence over the last status message, because once the buffer is
+// modified a previous "saved" note is no longer accurate.
+func (m Model) statusFragment() string {
 	if m.Dirty() {
-		dirty = m.tr.EdDirtyMarker
+		return m.tr.EdDirtyMarker
 	}
-	line := fmt.Sprintf("UTF-8 | Ln %d, Col %d%s",
-		m.ta.Line()+1, m.ta.Column()+1, dirty)
-	if m.status != "" {
-		line += " | " + m.status
-	}
-	return line
+	return m.status
 }
 
 // keysBar renders the bottom function-key hints in the Norton Commander
@@ -349,10 +353,16 @@ func (m Model) keysBar() string {
 		{"Shift+F4", m.tr.EdExternalEditor},
 		{"Esc/F10", m.tr.EdExit},
 	}
-	// The screen is frameless, so the bar spans the full terminal width.
+	// The screen is frameless, so the bar spans the full terminal width, with
+	// the status fragment (dirty marker / last message) right-aligned.
+	status := m.statusFragment()
 	w := max(m.width, 1)
+	total := w
+	if status != "" {
+		total = w - lipgloss.Width(status) - 1
+	}
 	n := len(keys)
-	avail := w - (n - 1)
+	avail := total - (n - 1)
 	var parts []string
 	if avail >= n {
 		seg := avail / n
@@ -373,12 +383,17 @@ func (m Model) keysBar() string {
 			parts = append(parts, keySty.Render(k.key)+labelSty.Render(k.label))
 		}
 	}
-	return strings.Join(parts, " ")
+	line := padToWidth(strings.Join(parts, " "), total)
+	if status != "" {
+		line += " " + status
+	}
+	return line
 }
 
 // View implements tea.Model. The editor fills the whole terminal without a
-// frame: a green title line with the file name on top, the buffer on the blue
-// background and the status/key bars at the bottom.
+// frame: a green title line with the file name and cursor position on top,
+// the buffer on the blue background, and the key bar with the right-aligned
+// status at the bottom.
 func (m Model) View() tea.View {
 	pal := config.DefaultPalette()
 	bgSty := lipgloss.NewStyle().Background(lipgloss.Color(pal.Background))
