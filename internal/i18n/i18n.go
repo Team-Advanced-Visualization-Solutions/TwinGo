@@ -22,7 +22,7 @@ type Strings struct {
 	FnHelp, FnMenu, FnView, FnEdit, FnCopy, FnRenMov, FnMkdir, FnDelete, FnQuit string
 
 	// Viewer function-key bar.
-	VkScroll, VkPage, VkTopBottom, VkClose, VkWrap string
+	VkScroll, VkPage, VkTopBottom, VkClose, VkWrapOn, VkWrapOff string
 
 	// Editor function-key bar.
 	EdSave, EdSearch, EdExternalEditor, EdExit string
@@ -81,7 +81,7 @@ var ru = &Strings{
 	FnCopy: "Копия", FnRenMov: "Перем/Переим", FnMkdir: "Каталог", FnDelete: "Удалить",
 	FnQuit: "Выход",
 
-	VkScroll: "прокрутка", VkPage: "страница", VkTopBottom: "верх/низ", VkWrap: "перенос", VkClose: "закрыть",
+	VkScroll: "Прокрутка", VkPage: "Страница", VkTopBottom: "Верх/низ", VkWrapOn: "Перенос: вкл", VkWrapOff: "Перенос: выкл", VkClose: "Закрыть",
 
 	EdSave: "Сохранить", EdSearch: "Поиск", EdExternalEditor: "Внешний редактор", EdExit: "Выход",
 
@@ -151,7 +151,7 @@ var en = &Strings{
 	FnCopy: "Copy", FnRenMov: "RenMov", FnMkdir: "Mkdir", FnDelete: "Delete",
 	FnQuit: "Quit",
 
-	VkScroll: "scroll", VkPage: "page", VkTopBottom: "top/bottom", VkWrap: "wrap", VkClose: "close",
+	VkScroll: "Scroll", VkPage: "Page", VkTopBottom: "Top/Bottom", VkWrapOn: "Wrap: on", VkWrapOff: "Wrap: off", VkClose: "Close",
 
 	EdSave: "Save", EdSearch: "Search", EdExternalEditor: "External editor", EdExit: "Exit",
 

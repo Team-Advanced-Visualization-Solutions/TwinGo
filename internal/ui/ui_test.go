@@ -782,14 +782,19 @@ func TestViewerWrapToggle(t *testing.T) {
 	if m.modal.viewport.SoftWrap {
 		t.Fatal("viewer must start in normal (no wrap) mode")
 	}
-	lines := strings.Split(m.View().Content, "\n")
-	last := plain(lines[len(lines)-1])
-	if !strings.Contains(last, "wrap") {
-		t.Fatalf("key bar must hint the wrap toggle, got %q", last)
+	viewLines := strings.Split(m.View().Content, "\n")
+	last := plain(viewLines[len(viewLines)-1])
+	if !strings.Contains(last, "Wrap: off") {
+		t.Fatalf("key bar must show the wrap state, got %q", last)
 	}
 	send(m, tea.KeyPressMsg{Code: 'w', Text: "w"})
 	if !m.modal.viewport.SoftWrap {
 		t.Fatal("w must enable wrap mode")
+	}
+	viewLines = strings.Split(m.View().Content, "\n")
+	last = plain(viewLines[len(viewLines)-1])
+	if !strings.Contains(last, "Wrap: on") {
+		t.Fatalf("key bar must show the enabled wrap state, got %q", last)
 	}
 	send(m, tea.KeyPressMsg{Code: 'w', Text: "w"})
 	if m.modal.viewport.SoftWrap {
@@ -1183,7 +1188,7 @@ func TestViewerFullScreen(t *testing.T) {
 	if !strings.HasPrefix(last, " ") {
 		t.Fatalf("key bar must sit below with a one-space indent, got %q", last)
 	}
-	if !strings.Contains(joined, "Esc") || !strings.Contains(joined, "close") {
-		t.Fatal("viewer key bar must mention Esc/close")
+	if !strings.Contains(joined, "Esc") || !strings.Contains(joined, "Close") {
+		t.Fatal("viewer key bar must mention Esc/Close")
 	}
 }

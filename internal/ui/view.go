@@ -158,13 +158,18 @@ func fnBar(width int, keys []fnKey) string {
 }
 
 // viewerKeysFor builds the function-key bar shown at the bottom of the F3
-// viewer in the session language.
-func viewerKeysFor(tr *i18n.Strings) []fnKey {
+// viewer in the session language. The wrap hint reflects the current soft-wrap
+// state ("Wrap: on" / "Wrap: off") so the mode is always visible.
+func viewerKeysFor(tr *i18n.Strings, wrap bool) []fnKey {
+	wrapLabel := tr.VkWrapOff
+	if wrap {
+		wrapLabel = tr.VkWrapOn
+	}
 	return []fnKey{
 		{"↑↓", tr.VkScroll},
 		{"PgUp/PgDn", tr.VkPage},
 		{"Home/End", tr.VkTopBottom},
-		{"w", tr.VkWrap},
+		{"w", wrapLabel},
 		{"Esc", tr.VkClose},
 	}
 }
@@ -519,7 +524,7 @@ func (m *Model) renderViewer(mod *modalState) string {
 	for _, line := range strings.Split(mod.viewport.View(), "\n") {
 		lines = append(lines, bgSty.Render(padDisplay(line, w)))
 	}
-	lines = append(lines, bgSty.Render(padDisplay(fnBar(w, viewerKeysFor(m.tr)), w)))
+	lines = append(lines, bgSty.Render(padDisplay(fnBar(w, viewerKeysFor(m.tr, mod.viewport.SoftWrap)), w)))
 	return m.fitScreen(strings.Join(lines, "\n"))
 }
 
