@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -247,5 +249,44 @@ func TestDropdownSwapPanels(t *testing.T) {
 	send(m, specialKey(tea.KeyEnter))
 	if m.panels[0] == before {
 		t.Fatal("swap panels must exchange the panel order")
+	}
+}
+
+// TestLongNamesClipped checks that very long file and directory names are
+// clipped with an ellipsis inside the panel frame instead of breaking the
+// borders, in both list formats and on the cursor row.
+func TestLongNamesClipped(t *testing.T) {
+	root := t.TempDir()
+	long := strings.Repeat("x", 200)
+	if err := os.WriteFile(filepath.Join(root, long+".txt"), []byte("data"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, strings.Repeat("d", 200)), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	m := NewModel(root, i18n.T(i18n.En))
+	send(m, tea.WindowSizeMsg{Width: 60, Height: 20})
+
+	for _, full := range []bool{true, false} {
+		m.panels[0].listFull = full
+		m.panels[0].cursor = 0
+		lines := strings.Split(m.View().Content, "\n")
+		for i, line := range lines {
+			if w := lipgloss.Width(line); w != 60 {
+				t.Fatalf("listFull=%v line %d: width %d, want 60:\n%q", full, i, w, plain(line))
+			}
+		}
+		// Walk the cursor over every row: the cursor fill must stay inside
+		// the frame too.
+		for c := 0; c < 5 && c < len(m.panels[0].rows()); c++ {
+			m.panels[0].cursor = c
+			lines = strings.Split(m.View().Content, "\n")
+			for i, line := range lines {
+				if w := lipgloss.Width(line); w != 60 {
+					t.Fatalf("listFull=%v cursor=%d line %d: width %d, want 60:\n%q",
+						full, c, i, w, plain(line))
+				}
+			}
+		}
 	}
 }

@@ -600,20 +600,7 @@ func (m *Model) renderRowContent(p *panel, r row, isCursor bool, innerW int) str
 	if r.isUp || !r.entry.IsDir {
 		indent = " "
 	}
-
-	var name string
-	if r.isUp {
-		name = styledName("..", r.entry, isCursor, cursorSty)
-	} else if !isCursor && p.selected[r.entry.Name] {
-		name = selectedStyle.Render(r.entry.Name + " *")
-	} else {
-		name = styledName(r.entry.Name, r.entry, isCursor, cursorSty)
-	}
-
-	// The short list format hides the size/date info column entirely.
-	if !p.listFull {
-		return padDisplay(indent+name, innerW)
-	}
+	indentW := lipgloss.Width(indent)
 
 	info := fmt.Sprintf("%8s  %16s", formatSize(r.entry.Size), r.entry.ModTime.Format("02.01.06 15:04"))
 	infoSty := fileStyle
@@ -621,13 +608,66 @@ func (m *Model) renderRowContent(p *panel, r row, isCursor bool, innerW int) str
 		infoSty = cursorSty
 	}
 	infoStr := infoSty.Render(info)
+	infoW := lipgloss.Width(infoStr)
 
-	gap := innerW - lipgloss.Width(indent) - lipgloss.Width(name) - lipgloss.Width(infoStr)
+	// The short list format hides the size/date info column entirely; the
+	// full format is also dropped on very narrow panels where the info
+	// column plus the mandatory space would leave nothing for the name.
+	if !p.listFull || innerW-indentW-infoW < 2 {
+		maxName := innerW - indentW
+		if maxName < 1 {
+			maxName = 1
+		}
+		return padDisplay(indent+m.styledRowName(p, r, isCursor, cursorSty, maxName), innerW)
+	}
+
+	// Leave at least one space between the name and the info column; long
+	// names are clipped with an ellipsis so they never break the panel frame.
+	maxName := innerW - indentW - 1 - infoW
+	name := m.styledRowName(p, r, isCursor, cursorSty, maxName)
+	gap := innerW - indentW - lipgloss.Width(name) - infoW
 	if gap < 1 {
 		gap = 1
 	}
 	line := indent + name + strings.Repeat(" ", gap) + infoStr
 	return padDisplay(line, innerW)
+}
+
+// styledRowName renders the entry name of one row clipped to maxW display
+// columns with a trailing ellipsis, so long file or directory names never
+// overflow the panel. Styling is applied after the clip: the ellipsis and
+// the name share the kind color of the entry.
+func (m *Model) styledRowName(p *panel, r row, isCursor bool, cursorSty lipgloss.Style, maxW int) string {
+	e := r.entry
+	if r.isUp {
+		name := ".."
+		if lipgloss.Width(name) > maxW {
+			name = truncate(name, maxW)
+		}
+		return styledName(name, e, isCursor, cursorSty)
+	}
+	if !isCursor && p.selected[e.Name] {
+		name := e.Name + " *"
+		if lipgloss.Width(name) > maxW {
+			name = truncate(name, maxW)
+		}
+		return selectedStyle.Render(name)
+	}
+	// Directories spend one column on the leading "/" marker: reserve it
+	// before clipping so the styled result never exceeds maxW columns.
+	prefix := ""
+	if e.IsDir && e.Name != ".." {
+		prefix = "/"
+	}
+	avail := maxW - lipgloss.Width(prefix)
+	if avail < 1 {
+		avail = 1
+	}
+	name := e.Name
+	if lipgloss.Width(name) > avail {
+		name = truncate(name, avail)
+	}
+	return styledName(prefix+name, e, isCursor, cursorSty)
 }
 
 // styledName renders the entry name with the palette color for its kind.
