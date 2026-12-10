@@ -31,12 +31,15 @@ var (
 	archiveStyle     = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(pal.ArchiveColor))
 	selectedStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.SelectedText)).Background(lipgloss.Color(pal.SelectedBg))
 	cursorTextSty    = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.CursorText))
-	errorStyle       = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(pal.ErrorColor))
-	fnKeySty         = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.FnKeyFg)).Background(lipgloss.Color(pal.FnKeyBg))
-	fnLabelSty       = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.FnLabelFg)).Background(lipgloss.Color(pal.FnLabelBg))
-	cmdBarSty        = lipgloss.NewStyle().Background(lipgloss.Color(pal.FnKeyBg))
-	promptSty        = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.FileColor))
-	modalStyle       = lipgloss.NewStyle().
+	// The cursor row of the inactive panel is muted: light blue text on the
+	// panel background, without the bright cyan fill of the active panel.
+	idleCursorTextSty = lipgloss.NewStyle().Foreground(lipgloss.Color("12"))
+	errorStyle        = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(pal.ErrorColor))
+	fnKeySty          = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.FnKeyFg)).Background(lipgloss.Color(pal.FnKeyBg))
+	fnLabelSty        = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.FnLabelFg)).Background(lipgloss.Color(pal.FnLabelBg))
+	cmdBarSty         = lipgloss.NewStyle().Background(lipgloss.Color(pal.FnKeyBg))
+	promptSty         = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.FileColor))
+	modalStyle        = lipgloss.NewStyle().
 				Border(lipgloss.DoubleBorder()).
 				BorderForeground(lipgloss.Color(pal.BorderActive)).
 				BorderBackground(lipgloss.Color(pal.Background)).
@@ -261,7 +264,9 @@ func (m *Model) renderPanelTop(p *panel, innerW int, border lipgloss.Style) stri
 // renderRow draws a single file row inside the panel borders.
 func (m *Model) renderRow(p *panel, r row, isCursor bool, innerW int, border lipgloss.Style) string {
 	content := m.renderRowContent(p, r, isCursor, innerW)
-	if isCursor {
+	// Only the active panel gets the bright cyan cursor fill; the inactive
+	// panel keeps the plain panel background so the focus is unmistakable.
+	if isCursor && p.active {
 		return restoreBG(lipgloss.NewStyle().Background(lipgloss.Color(pal.CursorBg)).Render(
 			border.Render("║")+content+border.Render("║")), pal.CursorBg)
 	}
@@ -270,24 +275,28 @@ func (m *Model) renderRow(p *panel, r row, isCursor bool, innerW int, border lip
 
 // renderRowContent builds the visible content of one row, padded to innerW.
 func (m *Model) renderRowContent(p *panel, r row, isCursor bool, innerW int) string {
+	cursorSty := cursorTextSty
+	if !p.active {
+		cursorSty = idleCursorTextSty
+	}
 	marker := "  "
 	if isCursor {
-		marker = cursorTextSty.Render("▶ ")
+		marker = cursorSty.Render("▶ ")
 	}
 
 	var name string
 	if r.isUp {
-		name = styledName("..", r.entry, isCursor)
+		name = styledName("..", r.entry, isCursor, cursorSty)
 	} else if !isCursor && p.selected[r.entry.Name] {
 		name = selectedStyle.Render(r.entry.Name + " *")
 	} else {
-		name = styledName(r.entry.Name, r.entry, isCursor)
+		name = styledName(r.entry.Name, r.entry, isCursor, cursorSty)
 	}
 
 	info := fmt.Sprintf("%8s  %16s", formatSize(r.entry.Size), r.entry.ModTime.Format("02.01.06 15:04"))
 	infoSty := fileStyle
 	if isCursor {
-		infoSty = cursorTextSty
+		infoSty = cursorSty
 	}
 	infoStr := infoSty.Render(info)
 
@@ -300,9 +309,11 @@ func (m *Model) renderRowContent(p *panel, r row, isCursor bool, innerW int) str
 }
 
 // styledName renders the entry name with the palette color for its kind.
-func styledName(name string, e fs.FileEntry, isCursor bool) string {
+// cursorSty is the style used for the cursor row (black on the active
+// panel, muted blue on the inactive one).
+func styledName(name string, e fs.FileEntry, isCursor bool, cursorSty lipgloss.Style) string {
 	if isCursor {
-		return cursorTextSty.Render(displayName(name, e))
+		return cursorSty.Render(displayName(name, e))
 	}
 	switch {
 	case e.IsDir:

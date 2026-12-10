@@ -855,3 +855,131 @@ func sgrFG(index string) int {
 	}
 	return 90 + n - 8
 }
+
+// cell is one display column of a rendered line with its SGR colors.
+type cell struct {
+	ch  rune
+	fg  int // SGR foreground code, -1 when unset
+	bg  int // SGR background code, -1 when unset
+	col int // display column index
+}
+
+// parseCells splits a rendered line into cells, tracking foreground and
+// background SGR state.
+func parseCells(line string) []cell {
+	var out []cell
+	fg, bg := -1, -1
+	col := 0
+	for i := 0; i < len(line); {
+		if line[i] == 0x1b && i+1 < len(line) && line[i+1] == '[' {
+			j := i + 2
+			for j < len(line) && line[j] != 'm' {
+				j++
+			}
+			for _, p := range strings.Split(line[i+2:j], ";") {
+				n, err := strconv.Atoi(p)
+				if err != nil {
+					continue
+				}
+				switch {
+				case n == 0:
+					fg, bg = -1, -1
+				case n == 39:
+					fg = -1
+				case n == 49:
+					bg = -1
+				case (n >= 30 && n <= 37) || (n >= 90 && n <= 97):
+					fg = n
+				case (n >= 40 && n <= 47) || (n >= 100 && n <= 107):
+					bg = n
+				}
+			}
+			i = j + 1
+			continue
+		}
+		ch, size := utf8.DecodeRuneInString(line[i:])
+		out = append(out, cell{ch: ch, fg: fg, bg: bg, col: col})
+		col++
+		i += size
+	}
+	return out
+}
+
+// TestTitleContrastAndCursorFocus verifies the focus visuals: the active
+// panel title is black on cyan, the inactive title light blue on blue, and
+// the bright cyan cursor fill is drawn only on the active panel while the
+// inactive panel cursor stays muted blue on the panel background.
+func TestTitleContrastAndCursorFocus(t *testing.T) {
+	root := makeTree(t)
+	m := NewModel(root)
+	lines := strings.Split(m.View().Content, "\n")
+	half := m.width / 2
+
+	top := parseCells(lines[0])
+	var activeTitle, idleTitle bool
+	for _, c := range top {
+		if c.col < half && c.fg == 30 && c.bg == 46 {
+			activeTitle = true
+		}
+		if c.col >= half && c.fg == 94 && c.bg == 44 {
+			idleTitle = true
+		}
+	}
+	if !activeTitle {
+		t.Fatal("active panel title must be black (30) on cyan (46)")
+	}
+	if !idleTitle {
+		t.Fatal("inactive panel title must be bright blue (94) on blue (44)")
+	}
+
+	activeLine, idleLine := -1, -1
+	for li, line := range lines {
+		for _, c := range parseCells(line) {
+			if c.ch != '▶' {
+				continue
+			}
+			if c.col < half && activeLine < 0 {
+				activeLine = li
+			}
+			if c.col >= half && idleLine < 0 {
+				idleLine = li
+			}
+		}
+	}
+	if activeLine < 0 || idleLine < 0 {
+		t.Fatal("both panels must show their cursor marker")
+	}
+
+	activeFill, idleFill, idleBlack, idleMuted := false, false, false, false
+	for _, c := range parseCells(lines[activeLine]) {
+		if c.bg == 46 && c.fg == 30 {
+			activeFill = true
+		}
+	}
+	for _, c := range parseCells(lines[idleLine]) {
+		if c.col < half {
+			continue // left half belongs to the active panel
+		}
+		if c.bg == 46 {
+			idleFill = true
+		}
+		if c.fg == 30 {
+			idleBlack = true
+		}
+		if c.fg == 94 && c.bg == 44 {
+			idleMuted = true
+		}
+	}
+	if !activeFill {
+		t.Fatal("active panel cursor row must carry the cyan fill with black text")
+	}
+	if idleFill {
+		t.Fatal("inactive panel cursor row must not carry the bright cyan fill")
+	}
+	if idleBlack {
+		t.Fatal("inactive panel cursor row must not use black cursor text")
+	}
+	if !idleMuted {
+		t.Fatal("inactive panel cursor row must use muted blue text on the panel background")
+	}
+}
