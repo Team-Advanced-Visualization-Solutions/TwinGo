@@ -43,11 +43,11 @@ var (
 	cmdBarSty         = lipgloss.NewStyle().Background(lipgloss.Color(pal.FnKeyBg))
 	promptSty         = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.FileColor))
 	modalStyle        = lipgloss.NewStyle().
-					Border(lipgloss.DoubleBorder()).
-					BorderForeground(lipgloss.Color(pal.BorderActive)).
-					BorderBackground(lipgloss.Color(pal.Background)).
-					Background(lipgloss.Color(pal.Background)).
-					Padding(0, 2)
+				Border(lipgloss.DoubleBorder()).
+				BorderForeground(lipgloss.Color(pal.BorderActive)).
+				BorderBackground(lipgloss.Color(pal.Background)).
+				Background(lipgloss.Color(pal.Background)).
+				Padding(0, 2)
 
 	// Top menu bar (F9): teal background with white text; the open section
 	// and the selected dropdown item are inverted (white on black).
@@ -140,7 +140,7 @@ func (m *Model) renderMenuBar() string {
 func menuSectionX(names []string, idx int) int {
 	x := 0
 	for i := 0; i < idx && i < len(names); i++ {
-		x += lipgloss.Width(" " + names[i] + " ") + 1
+		x += lipgloss.Width(" "+names[i]+" ") + 1
 	}
 	return x
 }
@@ -248,7 +248,7 @@ func (m *Model) overlayDropdown(lines []string) []string {
 	box := m.renderDropdown(sections[m.menuSection])
 	boxW := lipgloss.Width(box[0])
 	// Keep room for the bottom shadow row inside the panel area.
-	maxH := len(lines) - 2
+	maxH := len(lines) - 1
 	if maxH < 2 {
 		return lines
 	}
@@ -272,14 +272,14 @@ func (m *Model) overlayDropdown(lines []string) []string {
 	}
 	shadowRight := menuShadowSty.Render(strings.Repeat(" ", 2))
 	for r, row := range box {
-		y := r + 1
+		y := r
 		if y >= len(lines) {
 			break
 		}
 		line := padDisplay(lines[y], m.width)
 		lines[y] = clipANSI(line, x) + row + shadowRight + dropANSI(line, x+boxW+2)
 	}
-	by := len(box) + 1
+	by := len(box)
 	if by < len(lines) {
 		line := padDisplay(lines[by], m.width)
 		lines[by] = clipANSI(line, x) + menuShadowSty.Render(strings.Repeat(" ", boxW+2)) + dropANSI(line, x+boxW+2)
@@ -304,8 +304,8 @@ func dropANSI(s string, n int) string {
 			if j < len(s) && s[j] == '[' {
 				j++
 				for j < len(s) && (s[j] < 0x40 || s[j] > 0x7e) {
-				j++
-			}
+					j++
+				}
 			}
 			if j < len(s) {
 				j++
@@ -540,7 +540,7 @@ func bgCode(bg string) string {
 // title of the active panel is inverted (black on cyan), as in NC.
 func (m *Model) renderPanelTop(p *panel, innerW int, border lipgloss.Style) string {
 	title := p.title()
-	maxTitle := innerW - 4
+	maxTitle := innerW - 6
 	if maxTitle < 1 {
 		maxTitle = 1
 	}
@@ -554,15 +554,15 @@ func (m *Model) renderPanelTop(p *panel, innerW int, border lipgloss.Style) stri
 	// title bar reads as one solid inverted segment.
 	titleStr := titleSty.Render(" " + title + " ")
 
-	fill := innerW - lipgloss.Width(titleStr)
+	fill := innerW - lipgloss.Width(titleStr) - 2
 	if fill < 0 {
 		fill = 0
 	}
-	// The title sits against the left panel edge; every border segment is
-	// wrapped in the border style separately: the embedded title carries its
-	// own SGR state, so the fill after it must re-apply the border foreground
-	// to keep all four sides the same color.
-	return border.Render("┌") + titleStr + border.Render(strings.Repeat("─", fill)+"┐")
+	// The title is indented two columns from the left panel edge; every
+	// border segment is wrapped in the border style separately: the embedded
+	// title carries its own SGR state, so the fill after it must re-apply the
+	// border foreground to keep all four sides the same color.
+	return border.Render("┌  ") + titleStr + border.Render(strings.Repeat("─", fill)+"┐")
 }
 
 // renderRow draws a single file row inside the panel borders.

@@ -79,11 +79,11 @@ func TestDropdownShadow(t *testing.T) {
 	box := m.renderDropdown(sections[0])
 	boxW := lipgloss.Width(box[0])
 	x := menuSectionX(names, 0)
-	// The box is pasted over the panel area starting below the panel top
-	// border, so box row r lands on screen line r+2 (menu bar is line 0).
+	// The box sits directly under the menu bar, so box row r lands on
+	// screen line r+1 (menu bar is line 0).
 	for r := range box {
 		black := 0
-		for _, c := range parseCells(lines[r+2]) {
+		for _, c := range parseCells(lines[r+1]) {
 			if c.col >= x+boxW && c.col < x+boxW+2 && c.bg == 40 {
 				black++
 			}
@@ -94,7 +94,7 @@ func TestDropdownShadow(t *testing.T) {
 		}
 	}
 	// Bottom shadow: a black-background row below the box.
-	by := len(box) + 2
+	by := len(box) + 1
 	black := 0
 	for _, c := range parseCells(lines[by]) {
 		if c.col >= x && c.col < x+boxW+2 && c.bg == 40 {

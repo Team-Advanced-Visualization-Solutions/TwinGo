@@ -55,17 +55,17 @@ type Strings struct {
 	MenuLeftPanel, MenuFile, MenuCommand, MenuOptions, MenuRightPanel string
 
 	// F9 dropdown items.
-	MnListFiles, MnQuickView, MnInfo, MnTree, MnListFormat, MnSortOrder string
-	MnFilterItem, MnEncoding, MnRefresh                                 string
+	MnListFiles, MnQuickView, MnInfo, MnTree, MnListFormat, MnSortOrder  string
+	MnFilterItem, MnEncoding, MnRefresh                                  string
 	MnDirTree, MnFileSearch, MnSwapPanels, MnCompareDirs, MnToggleHidden string
-	MnConfiguration, MnAppearance, MnSaveSettings                       string
-	MnViewItem, MnEditItem, MnCopyItem, MnRenameItem                    string
-	MnMkdirItem, MnDeleteItem, MnQuitItem                               string
+	MnConfiguration, MnAppearance, MnSaveSettings                        string
+	MnViewItem, MnEditItem, MnCopyItem, MnRenameItem                     string
+	MnMkdirItem, MnDeleteItem, MnQuitItem                                string
 
 	// F9 feedback messages.
-	MnNotSupported string
-	MnFormatFull, MnFormatShort                                   string
-	MnSortName, MnSortExt, MnSortSize, MnSortDate                 string
+	MnNotSupported                                string
+	MnFormatFull, MnFormatShort                   string
+	MnSortName, MnSortExt, MnSortSize, MnSortDate string
 
 	// Confirmation prompts and completion messages.
 	CopyPrompt   string // "Copy %d item(s) to %s?"
@@ -140,7 +140,7 @@ var ru = &Strings{
 	MnDeleteItem: "Удаление", MnQuitItem: "Выход",
 
 	MnNotSupported: "не поддерживается в этой версии",
-	MnFormatFull: "полный", MnFormatShort: "краткий",
+	MnFormatFull:   "полный", MnFormatShort: "краткий",
 	MnSortName: "имя", MnSortExt: "расширение", MnSortSize: "размер", MnSortDate: "дата",
 
 	CopyPrompt:   "Копировать %d эл. в %s?",
@@ -230,7 +230,7 @@ var en = &Strings{
 	MnDeleteItem: "Delete", MnQuitItem: "Quit",
 
 	MnNotSupported: "not supported in this version",
-	MnFormatFull: "full", MnFormatShort: "short",
+	MnFormatFull:   "full", MnFormatShort: "short",
 	MnSortName: "name", MnSortExt: "extension", MnSortSize: "size", MnSortDate: "date",
 
 	CopyPrompt:   "Copy %d item(s) to %s?",

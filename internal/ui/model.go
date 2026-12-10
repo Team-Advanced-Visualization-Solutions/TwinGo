@@ -29,10 +29,10 @@ type Model struct {
 	status   string
 	quitting bool
 
-	menuOpen    bool // F9 dropdown is open
-	menuSection int  // index of the open dropdown section
-	menuCursor  int  // index of the highlighted dropdown item
-	editor   *editor.Model // non-nil while the built-in editor (F4) is open
+	menuOpen    bool          // F9 dropdown is open
+	menuSection int           // index of the open dropdown section
+	menuCursor  int           // index of the highlighted dropdown item
+	editor      *editor.Model // non-nil while the built-in editor (F4) is open
 
 	cmdline term.CommandLine // bottom command line, always focused
 	tr      *i18n.Strings    // localized UI strings, fixed for the session
@@ -87,8 +87,8 @@ type panel struct {
 	filter      string
 	showHidden  bool
 	active      bool
-	sortMode    int  // 0 natural, 1 extension, 2 size, 3 date
-	listFull    bool // show size/date info column in the list
+	sortMode    int           // 0 natural, 1 extension, 2 size, 3 date
+	listFull    bool          // show size/date info column in the list
 	tr          *i18n.Strings // localized UI strings, shared with the model
 }
 
