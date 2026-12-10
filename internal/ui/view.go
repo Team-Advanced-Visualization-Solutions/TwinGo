@@ -403,19 +403,28 @@ func (m *Model) renderHelpBar() string {
 	return fnBar(m.width, fnKeysFor(m.tr))
 }
 
-// fnBar lays out function-key hints across width columns in the Norton
+// fnBtn is one rendered button of the function-key bar together with the
+// screen columns it occupies, so mouse clicks can be hit-tested against it.
+type fnBtn struct {
+	text   string
+	x0, x1 int // [x0, x1)
+}
+
+// fnBarButtons lays out function-key hints across width columns in the Norton
 // Commander style: keys in grey on black, labels in black on cyan, a plain
 // space between every hint and a one-space indent from both edges. Each
 // button's cyan background is extended with spaces on the right so the bar
-// spans the whole width.
-func fnBar(width int, keys []fnKey) string {
+// spans the whole width. The returned column ranges match the rendered text
+// exactly, which lets handleMouseClick run the clicked hint.
+func fnBarButtons(width int, keys []fnKey) []fnBtn {
 	if width <= 2 || len(keys) == 0 {
-		return strings.Repeat(" ", max(width, 0))
+		return nil
 	}
 	inner := width - 2
 	n := len(keys)
 	avail := inner - (n - 1)
-	var parts []string
+	btns := make([]fnBtn, 0, n)
+	x := 1
 	if avail >= n {
 		seg := avail / n
 		extra := avail % n
@@ -428,12 +437,30 @@ func fnBar(width int, keys []fnKey) string {
 			if w := lipgloss.Width(btn); w < target {
 				btn += fnLabelSty.Render(strings.Repeat(" ", target-w))
 			}
-			parts = append(parts, btn)
+			w := lipgloss.Width(btn)
+			btns = append(btns, fnBtn{text: btn, x0: x, x1: x + w})
+			x += w + 1
 		}
 	} else {
 		for _, k := range keys {
-			parts = append(parts, fnKeySty.Render(k.key)+fnLabelSty.Render(k.label))
+			btn := fnKeySty.Render(k.key) + fnLabelSty.Render(k.label)
+			w := lipgloss.Width(btn)
+			btns = append(btns, fnBtn{text: btn, x0: x, x1: x + w})
+			x += w + 1
 		}
+	}
+	return btns
+}
+
+// fnBar lays out the function-key bar as a single line of width columns.
+func fnBar(width int, keys []fnKey) string {
+	btns := fnBarButtons(width, keys)
+	if len(btns) == 0 {
+		return strings.Repeat(" ", max(width, 0))
+	}
+	parts := make([]string, len(btns))
+	for i, b := range btns {
+		parts[i] = b.text
 	}
 	return padDisplay(" "+strings.Join(parts, " "), width)
 }

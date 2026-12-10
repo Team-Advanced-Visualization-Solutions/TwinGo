@@ -88,6 +88,10 @@ func (m *Model) handleMouseClick(mu tea.Mouse) (tea.Model, tea.Cmd) {
 	if m.menuOpen {
 		return m.handleDropdownClick(mu)
 	}
+	// Bottom function-key bar: clicking a hint runs the matching function key.
+	if mu.Y == m.height-1 {
+		return m.handleHelpBarClick(mu.X)
+	}
 	// Panel area: activate the panel under the pointer and move the cursor to
 	// the clicked row.
 	if mu.Y < 1 || mu.Y > m.height-3 {
@@ -123,6 +127,46 @@ func (m *Model) handleMouseClick(mu tea.Mouse) (tea.Model, tea.Cmd) {
 	}
 	p.cursor = rowIdx
 	return m, nil
+}
+
+// handleHelpBarClick runs the function key whose hint the click landed on.
+// Clicks on the gaps between hints are ignored.
+func (m *Model) handleHelpBarClick(x int) (tea.Model, tea.Cmd) {
+	keys := fnKeysFor(m.tr)
+	for i, b := range fnBarButtons(m.width, keys) {
+		if x >= b.x0 && x < b.x1 && i < len(keys) {
+			if code, ok := fnKeyCode(keys[i].key); ok {
+				return m.handleKey(tea.KeyPressMsg{Code: code})
+			}
+		}
+	}
+	return m, nil
+}
+
+// fnKeyCode maps a help-bar key label ("1".."8", "10") to its function-key
+// code. Labels outside that range are not clickable.
+func fnKeyCode(label string) (rune, bool) {
+	switch label {
+	case "1":
+		return tea.KeyF1, true
+	case "2":
+		return tea.KeyF2, true
+	case "3":
+		return tea.KeyF3, true
+	case "4":
+		return tea.KeyF4, true
+	case "5":
+		return tea.KeyF5, true
+	case "6":
+		return tea.KeyF6, true
+	case "7":
+		return tea.KeyF7, true
+	case "8":
+		return tea.KeyF8, true
+	case "10":
+		return tea.KeyF10, true
+	}
+	return 0, false
 }
 
 // handleDropdownClick runs the clicked dropdown item. Clicks outside the box,

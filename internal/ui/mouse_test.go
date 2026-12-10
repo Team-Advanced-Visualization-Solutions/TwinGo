@@ -73,8 +73,8 @@ func TestMouseClickOnBordersAndBarsIsIgnored(t *testing.T) {
 	m := NewModel(root, i18n.T(i18n.En))
 	send(m, tea.WindowSizeMsg{Width: 100, Height: 30})
 
-	// Panel top border, command line and help bar clicks must not move cursors.
-	send(m, click(5, 1), click(5, m.height-2), click(5, m.height-1))
+	// Panel top border and command line clicks must not move cursors.
+	send(m, click(5, 1), click(5, m.height-2))
 	if m.panels[0].cursor != 0 || m.panels[1].cursor != 0 {
 		t.Fatalf("clicks outside file rows must be ignored, cursors %d/%d",
 			m.panels[0].cursor, m.panels[1].cursor)
@@ -84,6 +84,53 @@ func TestMouseClickOnBordersAndBarsIsIgnored(t *testing.T) {
 	send(m, right)
 	if m.panels[0].cursor != 0 {
 		t.Fatalf("right click must be ignored, cursor=%d", m.panels[0].cursor)
+	}
+}
+
+// TestMouseClickHelpBarRunsFunctionKey checks that clicking a hint on the
+// bottom function-key bar runs the matching function key: F1 opens help,
+// F7 opens the mkdir dialog, F10 quits. Clicks on the gaps between hints
+// do nothing.
+func TestMouseClickHelpBarRunsFunctionKey(t *testing.T) {
+	root := makeTree(t)
+	m := NewModel(root, i18n.T(i18n.En))
+	send(m, tea.WindowSizeMsg{Width: 100, Height: 30})
+
+	center := func(i int) int {
+		btns := fnBarButtons(m.width, fnKeysFor(m.tr))
+		return (btns[i].x0 + btns[i].x1) / 2
+	}
+	y := m.height - 1
+
+	// F1 hint opens the help modal.
+	send(m, click(center(0), y))
+	if m.modal == nil || m.modal.kind != modalHelp {
+		t.Fatalf("clicking F1 hint must open help, modal=%v", m.modal)
+	}
+	m.modal = nil
+
+	// F7 hint opens the mkdir dialog.
+	send(m, click(center(6), y))
+	if m.modal == nil || m.modal.kind != modalInput {
+		t.Fatalf("clicking F7 hint must open mkdir, modal=%v", m.modal)
+	}
+	m.modal = nil
+
+	// F10 hint quits.
+	send(m, click(center(8), y))
+	if !m.quitting {
+		t.Fatal("clicking F10 hint must quit")
+	}
+
+	// A fresh model: clicks on the gap between hints must do nothing.
+	root2 := makeTree(t)
+	m2 := NewModel(root2, i18n.T(i18n.En))
+	send(m2, tea.WindowSizeMsg{Width: 100, Height: 30})
+	btns := fnBarButtons(m2.width, fnKeysFor(m2.tr))
+	gap := btns[0].x1 // first column after the first hint ends
+	send(m2, click(gap, y))
+	if m2.modal != nil || m2.quitting || m2.panels[0].cursor != 0 {
+		t.Fatal("click between hints must be ignored")
 	}
 }
 
