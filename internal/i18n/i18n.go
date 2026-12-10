@@ -51,6 +51,22 @@ type Strings struct {
 	MenuOn, MenuOff      string
 	MenuFilter, MenuExit string
 
+	// Top menu bar sections (F9 dropdown).
+	MenuLeftPanel, MenuFile, MenuCommand, MenuOptions, MenuRightPanel string
+
+	// F9 dropdown items.
+	MnListFiles, MnQuickView, MnInfo, MnTree, MnListFormat, MnSortOrder string
+	MnFilterItem, MnEncoding, MnRefresh                                 string
+	MnDirTree, MnFileSearch, MnSwapPanels, MnCompareDirs, MnToggleHidden string
+	MnConfiguration, MnAppearance, MnSaveSettings                       string
+	MnViewItem, MnEditItem, MnCopyItem, MnRenameItem                    string
+	MnMkdirItem, MnDeleteItem, MnQuitItem                               string
+
+	// F9 feedback messages.
+	MnNotSupported string
+	MnFormatFull, MnFormatShort                                   string
+	MnSortName, MnSortExt, MnSortSize, MnSortDate                 string
+
 	// Confirmation prompts and completion messages.
 	CopyPrompt   string // "Copy %d item(s) to %s?"
 	CopyDone     string // "Copied %d item(s)"
@@ -107,6 +123,26 @@ var ru = &Strings{
 	MenuHiddenFiles: "Скрытые файлы: %s", MenuOn: "вкл", MenuOff: "выкл",
 	MenuFilter: "Фильтр", MenuExit: "Выход",
 
+	MenuLeftPanel: "Левая панель", MenuFile: "Файл", MenuCommand: "Команда",
+	MenuOptions: "Настройки", MenuRightPanel: "Правая панель",
+
+	MnListFiles: "Список файлов", MnQuickView: "Быстрый просмотр", MnInfo: "Информация",
+	MnTree: "Дерево", MnListFormat: "Формат списка...", MnSortOrder: "Порядок сортировки...",
+	MnFilterItem: "Фильтр...", MnEncoding: "Выбор кодировки...", MnRefresh: "Обновить",
+
+	MnDirTree: "Дерево каталогов", MnFileSearch: "Поиск файла", MnSwapPanels: "Переставить панели",
+	MnCompareDirs: "Сравнить каталоги", MnToggleHidden: "Показать/скрыть скрытые файлы",
+
+	MnConfiguration: "Конфигурация...", MnAppearance: "Внешний вид / Тема...", MnSaveSettings: "Сохранить настройки",
+
+	MnViewItem: "Просмотр", MnEditItem: "Правка", MnCopyItem: "Копирование",
+	MnRenameItem: "Переименование/перемещение", MnMkdirItem: "Создание каталога",
+	MnDeleteItem: "Удаление", MnQuitItem: "Выход",
+
+	MnNotSupported: "не поддерживается в этой версии",
+	MnFormatFull: "полный", MnFormatShort: "краткий",
+	MnSortName: "имя", MnSortExt: "расширение", MnSortSize: "размер", MnSortDate: "дата",
+
 	CopyPrompt:   "Копировать %d эл. в %s?",
 	CopyDone:     "Скопировано %d эл.",
 	DeletePrompt: "Удалить %d эл.? Это действие необратимо.",
@@ -135,7 +171,7 @@ var ru = &Strings{
 
 Прочее
   / фильтр   Ctrl+H скрытые файлы   Ctrl+O оболочка
-  F10/ Ctrl+C выход`,
+  F9 верхнее меню    F10/ Ctrl+C выход`,
 
 	ErrRegularOnly:   "редактор открывает только обычные файлы",
 	ErrArchiveEdit:   "редактирование внутри архива не поддерживается",
@@ -177,6 +213,26 @@ var en = &Strings{
 	MenuHiddenFiles: "Hidden files: %s", MenuOn: "on", MenuOff: "off",
 	MenuFilter: "Filter", MenuExit: "Exit",
 
+	MenuLeftPanel: "Left panel", MenuFile: "File", MenuCommand: "Command",
+	MenuOptions: "Options", MenuRightPanel: "Right panel",
+
+	MnListFiles: "File list", MnQuickView: "Quick view", MnInfo: "Info",
+	MnTree: "Tree", MnListFormat: "List format...", MnSortOrder: "Sort order...",
+	MnFilterItem: "Filter...", MnEncoding: "Choose encoding...", MnRefresh: "Refresh",
+
+	MnDirTree: "Directory tree", MnFileSearch: "File search", MnSwapPanels: "Swap panels",
+	MnCompareDirs: "Compare directories", MnToggleHidden: "Show/hide hidden files",
+
+	MnConfiguration: "Configuration...", MnAppearance: "Appearance / Theme...", MnSaveSettings: "Save settings",
+
+	MnViewItem: "View", MnEditItem: "Edit", MnCopyItem: "Copy",
+	MnRenameItem: "Rename/Move", MnMkdirItem: "Create directory",
+	MnDeleteItem: "Delete", MnQuitItem: "Quit",
+
+	MnNotSupported: "not supported in this version",
+	MnFormatFull: "full", MnFormatShort: "short",
+	MnSortName: "name", MnSortExt: "extension", MnSortSize: "size", MnSortDate: "date",
+
 	CopyPrompt:   "Copy %d item(s) to %s?",
 	CopyDone:     "Copied %d item(s)",
 	DeletePrompt: "Delete %d item(s)? This cannot be undone.",
@@ -205,7 +261,7 @@ Command line
 
 Other
   / filter   Ctrl+H hidden files   Ctrl+O shell
-  F10/ Ctrl+C quit`,
+  F9 top menu    F10/ Ctrl+C quit`,
 
 	ErrRegularOnly:   "editor opens regular files only",
 	ErrArchiveEdit:   "editing inside an archive is not supported",

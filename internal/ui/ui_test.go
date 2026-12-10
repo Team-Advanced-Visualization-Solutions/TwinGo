@@ -546,9 +546,9 @@ func TestPanelsAndBottomLinesFitExactHeight(t *testing.T) {
 	root := makeTree(t)
 	m := NewModel(root, i18n.T(i18n.En))
 	send(m, tea.WindowSizeMsg{Width: 100, Height: 30})
-	// Panels occupy exactly H-2 lines; command line and F-bar take the rest.
-	if got := m.listHeight() + 4; got != 30-2 {
-		t.Fatalf("panels must occupy H-2 lines, got %d", got)
+	// Menu bar (1) + panels (H-3) + command line (1) + F-bar (1) = H exactly.
+	if got := m.listHeight() + 4; got != 30-3 {
+		t.Fatalf("panels must occupy H-3 lines, got %d", got)
 	}
 	content := m.View().Content
 	if !strings.Contains(content, ">") {
@@ -612,7 +612,7 @@ func TestNCVisualLayout(t *testing.T) {
 
 	// 2. Structural elements present in the plain text.
 	plain := stripANSI(content)
-	for _, s := range []string{"╔", "╚", "╟", ">", "1Help", "10Quit"} {
+	for _, s := range []string{"┌", "└", "├", ">", "1Help", "10Quit", "Left panel"} {
 		if !strings.Contains(plain, s) {
 			t.Fatalf("screen must contain %q, plain text:\n%s", s, plain)
 		}
@@ -674,9 +674,14 @@ func TestNortonCommanderBorders(t *testing.T) {
 	m := NewModel(root, i18n.T(i18n.En))
 	send(m, tea.WindowSizeMsg{Width: 100, Height: 30})
 	content := m.View().Content
-	for _, ch := range []string{"╔", "╗", "╚", "╝", "║", "╟", "╢", "═", "─"} {
+	for _, ch := range []string{"┌", "┐", "└", "┘", "│", "├", "┤", "─"} {
 		if !strings.Contains(content, ch) {
-			t.Fatalf("panel must use double borders with T-junctions, missing %q", ch)
+			t.Fatalf("panel must use single-line borders with T-junctions, missing %q", ch)
+		}
+	}
+	for _, ch := range []string{"╔", "╗", "╚", "╝", "║", "╟", "╢", "╣", "═"} {
+		if strings.Contains(content, ch) {
+			t.Fatalf("panel must not use double borders, found %q", ch)
 		}
 	}
 }
@@ -822,7 +827,7 @@ func TestBorderColorsUniform(t *testing.T) {
 	}
 
 	half := m.width / 2
-	const borderSet = "╔╗╚╝║═╟╣╩╬"
+	const borderSet = "┌┐└┘│├┤"
 	left := map[int]bool{}
 	right := map[int]bool{}
 	for _, line := range strings.Split(pane, "\n") {
@@ -967,10 +972,11 @@ func TestTitleContrastAndCursorFocus(t *testing.T) {
 	lines := strings.Split(m.View().Content, "\n")
 	half := m.width / 2
 
-	top := parseCells(lines[0])
+	// Line 0 is the top menu bar; the panel top borders are line 1.
+	top := parseCells(lines[1])
 	var activeTitle, idleTitle bool
 	for _, c := range top {
-		if c.col < half && c.fg == 30 && c.bg == 46 {
+		if c.col < half && c.fg == 30 && c.bg == 47 {
 			activeTitle = true
 		}
 		if c.col >= half && c.fg == 96 && c.bg == 44 {
@@ -978,7 +984,7 @@ func TestTitleContrastAndCursorFocus(t *testing.T) {
 		}
 	}
 	if !activeTitle {
-		t.Fatal("active panel title must be black (30) on cyan (46)")
+		t.Fatal("active panel title must be black (30) on light grey (47)")
 	}
 	if !idleTitle {
 		t.Fatal("inactive panel title must be bright blue (94) on blue (44)")
@@ -995,7 +1001,7 @@ func TestTitleContrastAndCursorFocus(t *testing.T) {
 			if c.col >= half {
 				continue
 			}
-			if c.ch == '║' {
+			if c.ch == '│' {
 				hasFrame = true
 			}
 			if c.fg == 30 && c.bg == 46 {
@@ -1005,8 +1011,8 @@ func TestTitleContrastAndCursorFocus(t *testing.T) {
 		if hasFrame && hasFill && activeLine < 0 {
 			activeLine = li
 		}
-		if li == 0 {
-			continue
+		if li <= 1 {
+			continue // menu bar and panel top border carry titles, not cursors
 		}
 		for _, c := range parseCells(line) {
 			if c.col >= half && c.fg == 94 && c.bg == 44 && idleLine < 0 {
@@ -1026,7 +1032,7 @@ func TestTitleContrastAndCursorFocus(t *testing.T) {
 		if c.bg == 46 && c.fg == 30 {
 			activeFill = true
 		}
-		if c.ch == '║' && c.bg == 46 {
+		if c.ch == '│' && c.bg == 46 {
 			borderPainted = true
 		}
 	}

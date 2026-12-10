@@ -2,10 +2,12 @@
 package ui
 
 import (
+	"cmp"
 	"fmt"
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -26,6 +28,10 @@ type Model struct {
 	modal    *modalState
 	status   string
 	quitting bool
+
+	menuOpen    bool // F9 dropdown is open
+	menuSection int  // index of the open dropdown section
+	menuCursor  int  // index of the highlighted dropdown item
 	editor   *editor.Model // non-nil while the built-in editor (F4) is open
 
 	cmdline term.CommandLine // bottom command line, always focused
@@ -54,6 +60,7 @@ func NewModel(dir string, tr *i18n.Strings) *Model {
 			dir:      dir,
 			selected: map[string]bool{},
 			active:   i == 0,
+			listFull: true,
 			tr:       tr,
 		}
 		if err := p.load(); err != nil {
@@ -80,6 +87,8 @@ type panel struct {
 	filter      string
 	showHidden  bool
 	active      bool
+	sortMode    int  // 0 natural, 1 extension, 2 size, 3 date
+	listFull    bool // show size/date info column in the list
 	tr          *i18n.Strings // localized UI strings, shared with the model
 }
 
@@ -145,6 +154,7 @@ func (p *panel) load() error {
 		}
 		kept = append(kept, e)
 	}
+	sortEntries(kept, p.sortMode)
 	p.entries = kept
 	rows := p.rows()
 	if p.cursor >= len(rows) {
@@ -154,6 +164,27 @@ func (p *panel) load() error {
 		p.cursor = 0
 	}
 	return nil
+}
+
+// sortEntries orders entries by the panel's sort mode: 0 keeps the natural
+// order (directories first, then names, as fs.List returns them), 1 sorts by
+// extension, 2 by size and 3 by modification date.
+func sortEntries(entries []fs.FileEntry, mode int) {
+	if mode == 0 {
+		return
+	}
+	slices.SortStableFunc(entries, func(a, b fs.FileEntry) int {
+		switch mode {
+		case 1:
+			return cmp.Compare(strings.ToLower(filepath.Ext(a.Name)), strings.ToLower(filepath.Ext(b.Name)))
+		case 2:
+			return cmp.Compare(a.Size, b.Size)
+		case 3:
+			return a.ModTime.Compare(b.ModTime)
+		default:
+			return 0
+		}
+	})
 }
 
 // clearNav resets cursor and selection after navigation.
@@ -405,6 +436,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if !ok {
 		return m, nil
 	}
+	// The open F9 dropdown intercepts every key until it is closed.
+	if m.menuOpen {
+		return m.updateMenu(keyPress)
+	}
 	return m.handleKey(keyPress)
 }
 
@@ -487,6 +522,8 @@ func (m *Model) handleKey(keyMsg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.openHelpModal()
 	case "f2":
 		m.openMenuModal()
+	case "f9":
+		m.openTopMenu()
 	case "f3":
 		if err := m.openViewer(); err != nil {
 			m.status = err.Error()

@@ -1,0 +1,250 @@
+package ui
+
+import (
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+
+	"github.com/a-silaev/twingo/internal/i18n"
+)
+
+// TestMenuBarAlwaysVisible checks that the top menu bar occupies the first
+// row of the main screen and names every section.
+func TestMenuBarAlwaysVisible(t *testing.T) {
+	root := makeTree(t)
+	m := NewModel(root, i18n.T(i18n.En))
+	send(m, tea.WindowSizeMsg{Width: 100, Height: 30})
+	content := m.View().Content
+	lines := strings.Split(content, "\n")
+	if len(lines) != 30 {
+		t.Fatalf("screen must be exactly 30 lines, got %d", len(lines))
+	}
+	first := plain(lines[0])
+	for _, name := range []string{"Left panel", "File", "Command", "Options", "Right panel"} {
+		if !strings.Contains(first, name) {
+			t.Fatalf("menu bar must contain section %q, got %q", name, first)
+		}
+	}
+}
+
+// TestDropdownFitsScreen checks that every F9 dropdown with its drop shadow
+// keeps the screen exactly Height rows by Width columns on several terminal
+// sizes.
+func TestDropdownFitsScreen(t *testing.T) {
+	sizes := []tea.WindowSizeMsg{
+		{Width: 100, Height: 30},
+		{Width: 60, Height: 20},
+		{Width: 40, Height: 12},
+	}
+	for _, size := range sizes {
+		root := makeTree(t)
+		m := NewModel(root, i18n.T(i18n.En))
+		send(m, size)
+		send(m, specialKey(tea.KeyF9))
+		if !m.menuOpen {
+			t.Fatalf("F9 must open the dropdown")
+		}
+		for s := 0; s < 5; s++ {
+			lines := strings.Split(m.View().Content, "\n")
+			if len(lines) != size.Height {
+				t.Fatalf("size %dx%d section %d: screen must be exactly %d lines, got %d",
+					size.Width, size.Height, s, size.Height, len(lines))
+			}
+			for i, line := range lines {
+				if w := lipgloss.Width(line); w != size.Width {
+					t.Fatalf("size %dx%d section %d line %d: width %d, want %d",
+						size.Width, size.Height, s, i, w, size.Width)
+				}
+			}
+			send(m, specialKey(tea.KeyRight))
+		}
+	}
+}
+
+// TestDropdownShadow checks that the open dropdown carries its black drop
+// shadow: two black columns right of the box and one black row below it.
+func TestDropdownShadow(t *testing.T) {
+	root := makeTree(t)
+	m := NewModel(root, i18n.T(i18n.En))
+	send(m, tea.WindowSizeMsg{Width: 100, Height: 30})
+	send(m, specialKey(tea.KeyF9))
+	lines := strings.Split(m.View().Content, "\n")
+	sections := m.menuSections()
+	names := make([]string, len(sections))
+	for i, s := range sections {
+		names[i] = s.title
+	}
+	box := m.renderDropdown(sections[0])
+	boxW := lipgloss.Width(box[0])
+	x := menuSectionX(names, 0)
+	// The box is pasted over the panel area starting below the panel top
+	// border, so box row r lands on screen line r+2 (menu bar is line 0).
+	for r := range box {
+		black := 0
+		for _, c := range parseCells(lines[r+2]) {
+			if c.col >= x+boxW && c.col < x+boxW+2 && c.bg == 40 {
+				black++
+			}
+		}
+		if black != 2 {
+			t.Fatalf("box row %d: expected 2 black shadow columns at %d..%d, got %d",
+				r, x+boxW, x+boxW+1, black)
+		}
+	}
+	// Bottom shadow: a black-background row below the box.
+	by := len(box) + 2
+	black := 0
+	for _, c := range parseCells(lines[by]) {
+		if c.col >= x && c.col < x+boxW+2 && c.bg == 40 {
+			black++
+		}
+	}
+	if black < boxW {
+		t.Fatalf("bottom shadow row must be black below the box, got %d black columns", black)
+	}
+}
+
+// TestDropdownNavigation checks cursor movement over the dropdown items:
+// Up/Down skip separators and wrap around the section, Right switches
+// sections, Enter runs the selected item, F9 and Esc close the dropdown.
+func TestDropdownNavigation(t *testing.T) {
+	root := makeTree(t)
+	m := NewModel(root, i18n.T(i18n.En))
+	send(m, tea.WindowSizeMsg{Width: 100, Height: 30})
+	send(m, specialKey(tea.KeyDown), specialKey(tea.KeyDown)) // cursor on a.txt
+	send(m, specialKey(tea.KeyF9))
+	if !m.menuOpen || m.menuSection != 0 {
+		t.Fatal("F9 must open the dropdown on the left panel section")
+	}
+	if m.menuCursor != 0 {
+		t.Fatalf("dropdown cursor must start on the first item, got %d", m.menuCursor)
+	}
+	// Items: 0 ListFiles, 1 QuickView, 2 Info, 3 Tree, 4 sep, 5 ListFormat.
+	send(m, specialKey(tea.KeyDown), specialKey(tea.KeyDown), specialKey(tea.KeyDown), specialKey(tea.KeyDown))
+	if m.menuCursor != 5 {
+		t.Fatalf("cursor must skip the separator forward, got %d", m.menuCursor)
+	}
+	send(m, specialKey(tea.KeyUp))
+	if m.menuCursor != 3 {
+		t.Fatalf("cursor must skip the separator backwards, got %d", m.menuCursor)
+	}
+	send(m, specialKey(tea.KeyRight))
+	if m.menuSection != 1 || m.menuCursor != 0 {
+		t.Fatal("Right must switch to the File section and reset the cursor")
+	}
+	send(m, specialKey(tea.KeyEnter))
+	if m.menuOpen {
+		t.Fatal("Enter must close the dropdown")
+	}
+	if m.modal == nil || m.modal.kind != modalViewer {
+		t.Fatal("File>View must open the viewer")
+	}
+	send(m, specialKey(tea.KeyEscape))
+	send(m, specialKey(tea.KeyF9))
+	if !m.menuOpen {
+		t.Fatal("F9 must reopen the dropdown")
+	}
+	send(m, specialKey(tea.KeyF9))
+	if m.menuOpen {
+		t.Fatal("F9 must toggle the dropdown closed")
+	}
+}
+
+// TestDropdownSortAndFormat checks the panel dropdown actions: sort order
+// cycles through the four modes and the list format toggles the info column.
+func TestDropdownSortAndFormat(t *testing.T) {
+	root := makeTree(t)
+	m := NewModel(root, i18n.T(i18n.En))
+	send(m, tea.WindowSizeMsg{Width: 100, Height: 30})
+	// Sort order is item 6 (after the separator at 4).
+	send(m, specialKey(tea.KeyF9))
+	send(m, specialKey(tea.KeyDown), specialKey(tea.KeyDown), specialKey(tea.KeyDown),
+		specialKey(tea.KeyDown), specialKey(tea.KeyDown))
+	if m.menuCursor != 6 {
+		t.Fatalf("cursor must be on Sort order, got %d", m.menuCursor)
+	}
+	send(m, specialKey(tea.KeyEnter))
+	if m.menuOpen {
+		t.Fatal("dropdown must close after running an item")
+	}
+	if m.panels[0].sortMode != 1 {
+		t.Fatalf("sort mode must advance to extension, got %d", m.panels[0].sortMode)
+	}
+	if !strings.Contains(m.status, "extension") {
+		t.Fatalf("status must report the new sort order, got %q", m.status)
+	}
+	// List format is item 5; the separator at 4 is skipped by Down.
+	send(m, specialKey(tea.KeyF9))
+	send(m, specialKey(tea.KeyDown), specialKey(tea.KeyDown), specialKey(tea.KeyDown),
+		specialKey(tea.KeyDown))
+	if m.menuCursor != 5 {
+		t.Fatalf("cursor must be on List format, got %d", m.menuCursor)
+	}
+	send(m, specialKey(tea.KeyEnter))
+	if m.panels[0].listFull {
+		t.Fatal("list format must toggle the info column off")
+	}
+	if !strings.Contains(m.status, "short") {
+		t.Fatalf("status must report the short format, got %q", m.status)
+	}
+}
+
+// TestDropdownTreeAndInfo checks the panel dropdown information actions:
+// Tree opens a directory tree in the viewer and Info shows entry details.
+func TestDropdownTreeAndInfo(t *testing.T) {
+	root := makeTree(t)
+	m := NewModel(root, i18n.T(i18n.En))
+	send(m, tea.WindowSizeMsg{Width: 100, Height: 30})
+	send(m, specialKey(tea.KeyDown), specialKey(tea.KeyDown)) // cursor on a.txt
+	send(m, specialKey(tea.KeyF9))
+	// Tree is item 3, no separator before it.
+	send(m, specialKey(tea.KeyDown), specialKey(tea.KeyDown), specialKey(tea.KeyDown))
+	if m.menuCursor != 3 {
+		t.Fatalf("cursor must be on Tree, got %d", m.menuCursor)
+	}
+	send(m, specialKey(tea.KeyEnter))
+	if m.modal == nil || m.modal.kind != modalViewer {
+		t.Fatal("Tree must open the viewer")
+	}
+	if !strings.Contains(m.modal.title, "Tree: ") {
+		t.Fatalf("viewer title must announce the tree, got %q", m.modal.title)
+	}
+	if !strings.Contains(m.modal.viewport.View(), "sub/") {
+		t.Fatal("tree content must list the sub directory")
+	}
+	send(m, specialKey(tea.KeyEscape))
+	// Info is item 2; the cursor stays on a.txt between the two opens.
+	send(m, specialKey(tea.KeyF9))
+	send(m, specialKey(tea.KeyDown), specialKey(tea.KeyDown))
+	if m.menuCursor != 2 {
+		t.Fatalf("cursor must be on Info, got %d", m.menuCursor)
+	}
+	send(m, specialKey(tea.KeyEnter))
+	if m.modal == nil || m.modal.kind != modalViewer {
+		t.Fatal("Info must open the viewer")
+	}
+	content := m.modal.viewport.View()
+	if !strings.Contains(content, "a.txt") || !strings.Contains(content, "-rw-r--r--") {
+		t.Fatalf("info must show the entry name and permissions, got %q", content)
+	}
+}
+
+// TestDropdownSwapPanels checks Command>Swap panels exchanges the panel order.
+func TestDropdownSwapPanels(t *testing.T) {
+	root := makeTree(t)
+	m := NewModel(root, i18n.T(i18n.En))
+	send(m, tea.WindowSizeMsg{Width: 100, Height: 30})
+	send(m, specialKey(tea.KeyF9))
+	send(m, specialKey(tea.KeyRight), specialKey(tea.KeyRight)) // Command section
+	if m.menuSection != 2 {
+		t.Fatalf("must switch to the Command section, got %d", m.menuSection)
+	}
+	before := m.panels[0]
+	send(m, specialKey(tea.KeyDown), specialKey(tea.KeyDown)) // Swap panels is item 2
+	send(m, specialKey(tea.KeyEnter))
+	if m.panels[0] == before {
+		t.Fatal("swap panels must exchange the panel order")
+	}
+}

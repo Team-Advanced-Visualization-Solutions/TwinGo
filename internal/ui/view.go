@@ -22,9 +22,9 @@ var (
 	titleStyle        = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(pal.BorderActive))
 	activeBorderSty   = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.BorderActive))
 	inactiveBorderSty = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.BorderIdle))
-	// Panel titles are strictly black on cyan for the active panel and light
-	// blue on blue for the inactive one, so both read with high contrast.
-	activeTitleSty   = lipgloss.NewStyle().Foreground(lipgloss.Color("0")).Background(lipgloss.Color("6"))
+	// Panel titles are strictly black on light grey for the active panel and
+	// light blue on blue for the inactive one, so both read with high contrast.
+	activeTitleSty   = lipgloss.NewStyle().Foreground(lipgloss.Color("0")).Background(lipgloss.Color("7"))
 	inactiveTitleSty = lipgloss.NewStyle().Foreground(lipgloss.Color("14")).Background(lipgloss.Color("4"))
 	panelBgSty       = lipgloss.NewStyle().Background(lipgloss.Color(pal.Background))
 	// File-list entries are distinguished by color only, without bold.
@@ -43,11 +43,20 @@ var (
 	cmdBarSty         = lipgloss.NewStyle().Background(lipgloss.Color(pal.FnKeyBg))
 	promptSty         = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.FileColor))
 	modalStyle        = lipgloss.NewStyle().
-				Border(lipgloss.DoubleBorder()).
-				BorderForeground(lipgloss.Color(pal.BorderActive)).
-				BorderBackground(lipgloss.Color(pal.Background)).
-				Background(lipgloss.Color(pal.Background)).
-				Padding(0, 2)
+					Border(lipgloss.DoubleBorder()).
+					BorderForeground(lipgloss.Color(pal.BorderActive)).
+					BorderBackground(lipgloss.Color(pal.Background)).
+					Background(lipgloss.Color(pal.Background)).
+					Padding(0, 2)
+
+	// Top menu bar (F9): teal background with white text; the open section
+	// and the selected dropdown item are inverted (white on black).
+	menuBarSty    = lipgloss.NewStyle().Foreground(lipgloss.Color("15")).Background(lipgloss.Color("6"))
+	menuBarActSty = lipgloss.NewStyle().Foreground(lipgloss.Color("15")).Background(lipgloss.Color("0"))
+	menuBoxSty    = lipgloss.NewStyle().Foreground(lipgloss.Color("15")).Background(lipgloss.Color("6"))
+	menuSelSty    = lipgloss.NewStyle().Foreground(lipgloss.Color("15")).Background(lipgloss.Color("0"))
+	menuAccelSty  = lipgloss.NewStyle().Foreground(lipgloss.Color("11")).Background(lipgloss.Color("6"))
+	menuShadowSty = lipgloss.NewStyle().Background(lipgloss.Color("0"))
 )
 
 // fnKey is one entry of the bottom function-key bar.
@@ -80,11 +89,12 @@ func (m *Model) panelWidth() int {
 
 // listHeight returns the number of file rows visible per panel. The panel
 // frame adds four extra lines (top border, separator, summary line, bottom
-// border), so the two panels together occupy exactly m.height - 2 lines.
-// The remaining two lines are the command line and the function-key bar:
-// panels (H-2) + command line (1) + F-key bar (1) = H, never more.
+// border), so the two panels together occupy exactly m.height - 3 lines.
+// The remaining three lines are the top menu bar, the command line and the
+// function-key bar: menu (1) + panels (H-3) + command line (1) + F-key bar
+// (1) = H, never more.
 func (m *Model) listHeight() int {
-	h := m.height - 6
+	h := m.height - 7
 	if h < 1 {
 		h = 1
 	}
@@ -107,14 +117,277 @@ func (m *Model) View() tea.View {
 	return v
 }
 
-// renderMain renders the two-panel layout without an open modal.
+// renderMenuBar draws the top menu bar: the five sections across the full
+// width on a teal background with white text; the open section is inverted.
+func (m *Model) renderMenuBar() string {
+	sections := m.menuSections()
+	var parts []string
+	for i, s := range sections {
+		sty := menuBarSty
+		if m.menuOpen && i == m.menuSection {
+			sty = menuBarActSty
+		}
+		parts = append(parts, sty.Render(" "+s.title+" "))
+	}
+	line := strings.Join(parts, menuBarSty.Render(" "))
+	if gap := m.width - lipgloss.Width(line); gap > 0 {
+		line += menuBarSty.Render(strings.Repeat(" ", gap))
+	}
+	return line
+}
+
+// menuSectionX returns the column where a top-menu section starts.
+func menuSectionX(names []string, idx int) int {
+	x := 0
+	for i := 0; i < idx && i < len(names); i++ {
+		x += lipgloss.Width(" " + names[i] + " ") + 1
+	}
+	return x
+}
+
+// renderMain renders the top menu bar and the two-panel layout without an
+// open modal. When the F9 dropdown is open it is overlaid on the panel area
+// with its black drop shadow, keeping the screen dimensions intact.
 func (m *Model) renderMain() string {
 	w := m.panelWidth()
 	left := m.renderPanel(m.panels[0], w)
 	right := m.renderPanel(m.panels[1], w)
 
 	body := lipgloss.JoinHorizontal(lipgloss.Top, left, right)
-	return m.fitScreen(strings.Join([]string{body, m.renderCommandLine(), m.renderHelpBar()}, "\n"))
+	bodyLines := m.overlayDropdown(strings.Split(body, "\n"))
+	lines := make([]string, 0, m.height)
+	lines = append(lines, m.renderMenuBar())
+	lines = append(lines, bodyLines...)
+	lines = append(lines, m.renderCommandLine(), m.renderHelpBar())
+	return m.fitScreen(strings.Join(lines, "\n"))
+}
+
+// renderDropdown draws the open dropdown: a single-line white frame on the
+// teal background with separators, one row per item (the first letter of the
+// label in yellow on teal, the hotkey right-aligned) and the selected item
+// inverted white-on-black.
+func (m *Model) renderDropdown(sec menuSection) []string {
+	innerW := 0
+	for _, it := range sec.items {
+		w := lipgloss.Width(it.label)
+		if it.hotkey != "" {
+			w += 2 + lipgloss.Width(it.hotkey)
+		}
+		if w > innerW {
+			innerW = w
+		}
+	}
+	if innerW < 16 {
+		innerW = 16
+	}
+	rows := []string{menuBoxSty.Render("┌" + strings.Repeat("─", innerW) + "┐")}
+	for i, it := range sec.items {
+		if it.sep {
+			rows = append(rows, menuBoxSty.Render("├"+strings.Repeat("─", innerW)+"┤"))
+			continue
+		}
+		if i == m.menuCursor {
+			rows = append(rows, menuBoxSty.Render("│")+menuSelSty.Render(padDisplay(plainItemText(it, innerW), innerW))+menuBoxSty.Render("│"))
+			continue
+		}
+		rows = append(rows, menuBoxSty.Render("│")+m.menuItemText(it, innerW)+menuBoxSty.Render("│"))
+	}
+	rows = append(rows, menuBoxSty.Render("└"+strings.Repeat("─", innerW)+"┘"))
+	return rows
+}
+
+// plainItemText builds the plain text of one dropdown item: the label and,
+// when present, the hotkey right-aligned before the frame border.
+func plainItemText(it menuItem, innerW int) string {
+	if it.hotkey == "" {
+		return padDisplay(it.label, innerW)
+	}
+	gap := innerW - lipgloss.Width(it.label) - lipgloss.Width(it.hotkey)
+	if gap < 1 {
+		gap = 1
+	}
+	return it.label + strings.Repeat(" ", gap) + it.hotkey
+}
+
+// menuItemText builds one dropdown item content padded to innerW columns:
+// the first letter of the label in yellow on teal, the rest white on teal.
+func (m *Model) menuItemText(it menuItem, innerW int) string {
+	if r, size := utf8.DecodeRuneInString(it.label); r != utf8.RuneError && size > 0 {
+		label := menuAccelSty.Render(string(r)) + menuBarSty.Render(it.label[size:])
+		if it.hotkey == "" {
+			gap := innerW - lipgloss.Width(it.label)
+			if gap < 0 {
+				gap = 0
+			}
+			return label + menuBarSty.Render(strings.Repeat(" ", gap))
+		}
+		gap := innerW - lipgloss.Width(it.label) - lipgloss.Width(it.hotkey)
+		if gap < 1 {
+			gap = 1
+		}
+		return label + menuBarSty.Render(strings.Repeat(" ", gap)) + menuBarSty.Render(it.hotkey)
+	}
+	return padDisplay(it.label, innerW)
+}
+
+// overlayDropdown draws the open F9 dropdown with its black drop shadow over
+// the panel lines, keeping the screen dimensions intact: the box replaces the
+// covered cells and the shadow runs two columns right and one row below it.
+func (m *Model) overlayDropdown(lines []string) []string {
+	if !m.menuOpen || m.width <= 0 || m.height <= 0 {
+		return lines
+	}
+	sections := m.menuSections()
+	if m.menuSection < 0 || m.menuSection >= len(sections) {
+		return lines
+	}
+	names := make([]string, len(sections))
+	for i, s := range sections {
+		names[i] = s.title
+	}
+	box := m.renderDropdown(sections[m.menuSection])
+	boxW := lipgloss.Width(box[0])
+	// Keep room for the bottom shadow row inside the panel area.
+	maxH := len(lines) - 2
+	if maxH < 2 {
+		return lines
+	}
+	if len(box) > maxH {
+		trimmed := make([]string, 0, maxH)
+		trimmed = append(trimmed, box[0])
+		middle := box[1 : len(box)-1]
+		if len(middle) > maxH-2 {
+			middle = middle[:maxH-2]
+		}
+		trimmed = append(trimmed, middle...)
+		trimmed = append(trimmed, box[len(box)-1])
+		box = trimmed
+	}
+	x := menuSectionX(names, m.menuSection)
+	if x > m.width-boxW-2 {
+		x = m.width - boxW - 2
+	}
+	if x < 0 {
+		x = 0
+	}
+	shadowRight := menuShadowSty.Render(strings.Repeat(" ", 2))
+	for r, row := range box {
+		y := r + 1
+		if y >= len(lines) {
+			break
+		}
+		line := padDisplay(lines[y], m.width)
+		lines[y] = clipANSI(line, x) + row + shadowRight + dropANSI(line, x+boxW+2)
+	}
+	by := len(box) + 1
+	if by < len(lines) {
+		line := padDisplay(lines[by], m.width)
+		lines[by] = clipANSI(line, x) + menuShadowSty.Render(strings.Repeat(" ", boxW+2)) + dropANSI(line, x+boxW+2)
+	}
+	return lines
+}
+
+// dropANSI drops the first n display columns from s, copying escape sequences
+// verbatim. The SGR state active at the cut (foreground, background, bold) is
+// re-emitted so the remainder keeps its colors instead of falling back to the
+// terminal default.
+func dropANSI(s string, n int) string {
+	var b strings.Builder
+	w := 0
+	fg, bg := "", ""
+	bold := false
+	restored := false
+	i := 0
+	for i < len(s) {
+		if s[i] == 0x1b {
+			j := i + 1
+			if j < len(s) && s[j] == '[' {
+				j++
+				for j < len(s) && (s[j] < 0x40 || s[j] > 0x7e) {
+				j++
+			}
+			}
+			if j < len(s) {
+				j++
+			}
+			seq := s[i:j]
+			if strings.HasPrefix(seq, "\x1b[") && strings.HasSuffix(seq, "m") {
+				fg, bg, bold = applySGR(seq[2:len(seq)-1], fg, bg, bold)
+			}
+			if w >= n && !restored {
+				restored = true
+				if p := sgrParams(fg, bg, bold); p != "" {
+					b.WriteString("\x1b[" + p + "m")
+				}
+			}
+			b.WriteString(seq)
+			i = j
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(s[i:])
+		rw := lipgloss.Width(string(r))
+		if w >= n {
+			if !restored {
+				restored = true
+				if p := sgrParams(fg, bg, bold); p != "" {
+					b.WriteString("\x1b[" + p + "m")
+				}
+			}
+			b.WriteString(s[i : i+size])
+			w += rw
+			i += size
+			continue
+		}
+		w += rw
+		i += size
+	}
+	return b.String()
+}
+
+// applySGR updates the tracked SGR state with the parameters of one SGR
+// sequence: 0 resets everything, 1 turns bold on, 22 off, 39/49 reset fg/bg.
+func applySGR(params string, fg, bg string, bold bool) (string, string, bool) {
+	for _, p := range strings.Split(params, ";") {
+		if p == "" {
+			continue
+		}
+		switch {
+		case p == "0":
+			fg, bg, bold = "", "", false
+		case p == "1":
+			bold = true
+		case p == "22":
+			bold = false
+		case p == "39":
+			fg = ""
+		case p == "49":
+			bg = ""
+		case (p >= "30" && p <= "37") || (p >= "90" && p <= "97"):
+			fg = p
+		case (p >= "40" && p <= "47") || (p >= "100" && p <= "107"):
+			bg = p
+		}
+	}
+	return fg, bg, bold
+}
+
+// sgrParams builds the SGR parameter list of the tracked state, empty when no
+// state is active.
+func sgrParams(fg, bg string, bold bool) string {
+	p := fg
+	if bg != "" {
+		if p != "" {
+			p += ";"
+		}
+		p += bg
+	}
+	if bold {
+		if p != "" {
+			p += ";"
+		}
+		p += "1"
+	}
+	return p
 }
 
 // renderHelpBar draws the bottom function-key bar of the main screen.
@@ -221,12 +494,12 @@ func (m *Model) renderPanel(p *panel, width int) string {
 		lines = append(lines, m.renderRow(p, rows[i], i == p.cursor, innerW, border))
 	}
 	for len(lines) < m.listHeight()+1 {
-		lines = append(lines, m.panelLine(border.Render("║"+strings.Repeat(" ", innerW)+"║")))
+		lines = append(lines, m.panelLine(border.Render("│"+strings.Repeat(" ", innerW)+"│")))
 	}
 	lines = append(lines,
-		m.panelLine(border.Render("╟"+strings.Repeat("─", innerW)+"╢")),
+		m.panelLine(border.Render("├"+strings.Repeat("─", innerW)+"┤")),
 		m.renderSummary(p, innerW, border),
-		m.panelLine(border.Render("╚"+strings.Repeat("═", innerW)+"╝")),
+		m.panelLine(border.Render("└"+strings.Repeat("─", innerW)+"┘")),
 	)
 	return strings.Join(lines, "\n")
 }
@@ -285,12 +558,11 @@ func (m *Model) renderPanelTop(p *panel, innerW int, border lipgloss.Style) stri
 	if fill < 0 {
 		fill = 0
 	}
-	leftFill := fill / 2
-	rightFill := fill - leftFill
-	// Every border segment is wrapped in the border style separately: the
-	// embedded title carries its own SGR state, so the fill after it must
-	// re-apply the border foreground to keep all four sides the same color.
-	return border.Render("╔"+strings.Repeat("═", leftFill)) + titleStr + border.Render(strings.Repeat("═", rightFill)+"╗")
+	// The title sits against the left panel edge; every border segment is
+	// wrapped in the border style separately: the embedded title carries its
+	// own SGR state, so the fill after it must re-apply the border foreground
+	// to keep all four sides the same color.
+	return border.Render("┌") + titleStr + border.Render(strings.Repeat("─", fill)+"┐")
 }
 
 // renderRow draws a single file row inside the panel borders.
@@ -302,9 +574,9 @@ func (m *Model) renderRow(p *panel, r row, isCursor bool, innerW int, border lip
 	// plain panel background so the focus is unmistakable.
 	if isCursor && p.active {
 		inner := restoreBG(lipgloss.NewStyle().Background(lipgloss.Color(pal.CursorBg)).Render(content), pal.CursorBg)
-		return restoreBG(panelBgSty.Render(border.Render("║")+inner+border.Render("║")), pal.Background)
+		return restoreBG(panelBgSty.Render(border.Render("│")+inner+border.Render("│")), pal.Background)
 	}
-	return restoreBG(panelBgSty.Render(border.Render("║")+content+border.Render("║")), pal.Background)
+	return restoreBG(panelBgSty.Render(border.Render("│")+content+border.Render("│")), pal.Background)
 }
 
 // renderRowContent builds the visible content of one row, padded to innerW.
@@ -328,6 +600,11 @@ func (m *Model) renderRowContent(p *panel, r row, isCursor bool, innerW int) str
 		name = selectedStyle.Render(r.entry.Name + " *")
 	} else {
 		name = styledName(r.entry.Name, r.entry, isCursor, cursorSty)
+	}
+
+	// The short list format hides the size/date info column entirely.
+	if !p.listFull {
+		return padDisplay(indent+name, innerW)
 	}
 
 	info := fmt.Sprintf("%8s  %16s", formatSize(r.entry.Size), r.entry.ModTime.Format("02.01.06 15:04"))
@@ -389,7 +666,7 @@ func (m *Model) renderSummary(p *panel, innerW int, border lipgloss.Style) strin
 	text = truncate(text, innerW)
 	content := fileStyle.Render(text)
 	content = padDisplay(content, innerW)
-	return restoreBG(panelBgSty.Render(border.Render("║")+content+border.Render("║")), pal.Background)
+	return restoreBG(panelBgSty.Render(border.Render("│")+content+border.Render("│")), pal.Background)
 }
 
 // formatSize renders a human-readable file size.
