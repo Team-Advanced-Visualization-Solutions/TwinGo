@@ -327,7 +327,15 @@ func (m Model) View() tea.View {
 	default:
 		extra = m.statusBar()
 	}
-	v := tea.NewView(m.frame(body + "\n" + extra))
+	// Enforce exact terminal bounds so the frame never exceeds the screen.
+	framed := strings.Split(m.frame(body+"\n"+extra), "\n")
+	if maxLines := max(m.height, 1); len(framed) > maxLines {
+		framed = framed[:maxLines]
+	}
+	for i := range framed {
+		framed[i] = padToWidth(framed[i], max(m.width, 1))
+	}
+	v := tea.NewView(strings.Join(framed, "\n"))
 	v.AltScreen = true
 	return v
 }
@@ -347,7 +355,7 @@ func (m Model) frame(inner string) string {
 	for _, line := range strings.Split(inner, "\n") {
 		sb.WriteString(frameSty.Render("║"+padToWidth(line, innerW)+"║") + "\n")
 	}
-	sb.WriteString(frameSty.Render("╚"+strings.Repeat("═", innerW)+"╝"))
+	sb.WriteString(frameSty.Render("╚" + strings.Repeat("═", innerW) + "╝"))
 	return sb.String()
 }
 

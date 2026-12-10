@@ -16,27 +16,28 @@ var pal = config.DefaultPalette()
 
 // Styles for the interface.
 var (
-	titleStyle       = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(pal.BorderActive))
-	activeBorderSty  = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.BorderActive))
+	titleStyle        = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(pal.BorderActive))
+	activeBorderSty   = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.BorderActive))
 	inactiveBorderSty = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.BorderIdle))
-	activeTitleSty   = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(pal.TitleActiveFg)).Background(lipgloss.Color(pal.TitleActiveBg))
-	inactiveTitleSty = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(pal.BorderIdle))
-	panelBgSty      = lipgloss.NewStyle().Background(lipgloss.Color(pal.Background))
-	dirStyle        = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(pal.DirColor))
-	fileStyle       = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.FileColor))
-	exeStyle        = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(pal.ExeColor))
-	archiveStyle    = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(pal.ArchiveColor))
-	selectedStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.SelectedText)).Background(lipgloss.Color(pal.SelectedBg))
-	cursorTextSty   = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.CursorText))
-	statusStyle     = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.FileColor))
-	errorStyle      = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(pal.ErrorColor))
-	fnKeySty        = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.FnKeyFg)).Background(lipgloss.Color(pal.FnKeyBg))
-	fnLabelSty      = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.FnLabelFg)).Background(lipgloss.Color(pal.FnLabelBg))
-	modalStyle      = lipgloss.NewStyle().
-					Border(lipgloss.DoubleBorder()).
-					BorderForeground(lipgloss.Color(pal.BorderActive)).
-					Background(lipgloss.Color(pal.Background)).
-					Padding(0, 2)
+	activeTitleSty    = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(pal.TitleActiveFg)).Background(lipgloss.Color(pal.TitleActiveBg))
+	inactiveTitleSty  = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(pal.BorderIdle))
+	panelBgSty        = lipgloss.NewStyle().Background(lipgloss.Color(pal.Background))
+	dirStyle          = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(pal.DirColor))
+	fileStyle         = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.FileColor))
+	exeStyle          = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(pal.ExeColor))
+	archiveStyle      = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(pal.ArchiveColor))
+	selectedStyle     = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.SelectedText)).Background(lipgloss.Color(pal.SelectedBg))
+	cursorTextSty     = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.CursorText))
+	statusStyle       = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.FileColor))
+	errorStyle        = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(pal.ErrorColor))
+	fnKeySty          = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.FnKeyFg)).Background(lipgloss.Color(pal.FnKeyBg))
+	fnLabelSty        = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.FnLabelFg)).Background(lipgloss.Color(pal.FnLabelBg))
+	modalStyle        = lipgloss.NewStyle().
+				Border(lipgloss.DoubleBorder()).
+				BorderForeground(lipgloss.Color(pal.BorderActive)).
+				BorderBackground(lipgloss.Color(pal.Background)).
+				Background(lipgloss.Color(pal.Background)).
+				Padding(0, 2)
 )
 
 // fnKey is one entry of the bottom function-key bar.
@@ -53,11 +54,12 @@ var fnKeys = []fnKey{
 func (m *Model) Init() tea.Cmd { return nil }
 
 // panelWidth returns the outer width of one panel in terminal columns,
-// including the two double-border columns.
+// including the two double-border columns. The minimum keeps both panels
+// inside the terminal width even on narrow screens.
 func (m *Model) panelWidth() int {
 	w := m.width / 2
-	if w < 20 {
-		w = 20
+	if w < 12 {
+		w = 12
 	}
 	return w
 }
@@ -102,7 +104,7 @@ func (m *Model) renderMain() string {
 	if m.status != "" {
 		statusLine = errorStyle.Render(m.status)
 	}
-	return fmt.Sprintf("%s\n%s\n%s\n%s", body, statusLine, renderHelpBar(), m.renderCommandLine())
+	return m.fitScreen(fmt.Sprintf("%s\n%s\n%s\n%s", body, statusLine, renderHelpBar(), m.renderCommandLine()))
 }
 
 // renderHelpBar draws the bottom function-key bar: numbers in grey on black,
@@ -134,7 +136,7 @@ func (m *Model) renderPanel(p *panel, width int) string {
 		border = activeBorderSty
 	}
 
-	lines := []string{m.renderPanelTop(p, innerW, border)}
+	lines := []string{m.panelLine(border, m.renderPanelTop(p, innerW, border))}
 	rows := p.rows()
 	start := 0
 	if p.cursor >= m.listHeight() {
@@ -148,14 +150,20 @@ func (m *Model) renderPanel(p *panel, width int) string {
 		lines = append(lines, m.renderRow(p, rows[i], i == p.cursor, innerW, border))
 	}
 	for len(lines) < m.listHeight()+1 {
-		lines = append(lines, border.Render("║"+strings.Repeat(" ", innerW)+"║"))
+		lines = append(lines, m.panelLine(border, border.Render("║"+strings.Repeat(" ", innerW)+"║")))
 	}
 	lines = append(lines,
-		border.Render("╟"+strings.Repeat("─", innerW)+"╢"),
+		m.panelLine(border, border.Render("╟"+strings.Repeat("─", innerW)+"╢")),
 		m.renderSummary(p, innerW, border),
-		border.Render("╚"+strings.Repeat("═", innerW)+"╝"),
+		m.panelLine(border, border.Render("╚"+strings.Repeat("═", innerW)+"╝")),
 	)
 	return strings.Join(lines, "\n")
+}
+
+// panelLine paints a panel border line on the deep blue background so no
+// terminal-black gaps remain between the border glyphs.
+func (m *Model) panelLine(border lipgloss.Style, s string) string {
+	return panelBgSty.Render(s)
 }
 
 // renderPanelTop draws the top border with the panel title embedded. The
@@ -180,7 +188,7 @@ func (m *Model) renderPanelTop(p *panel, innerW int, border lipgloss.Style) stri
 	}
 	leftFill := fill / 2
 	rightFill := fill - leftFill
-	return border.Render("╔"+strings.Repeat("═", leftFill)+titleStr+strings.Repeat("═", rightFill)+"╗")
+	return border.Render("╔" + strings.Repeat("═", leftFill) + titleStr + strings.Repeat("═", rightFill) + "╗")
 }
 
 // renderRow draws a single file row inside the panel borders.
@@ -329,7 +337,42 @@ func (m *Model) renderModal() string {
 	case modalNone:
 		inner = ""
 	}
-	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, modalStyle.Render(inner))
+	return m.fitScreen(lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, modalStyle.Render(inner)))
+}
+
+// fitScreen enforces the exact terminal dimensions: content is clipped to
+// m.height lines and m.width columns, then padded to fill the screen exactly,
+// so View() never exceeds the size reported by tea.WindowSizeMsg.
+func (m *Model) fitScreen(content string) string {
+	if m.width <= 0 || m.height <= 0 {
+		return content
+	}
+	lines := strings.Split(content, "\n")
+	if len(lines) > m.height {
+		lines = lines[:m.height]
+	}
+	for i := range lines {
+		lines[i] = clipLine(lines[i], m.width)
+	}
+	return lipgloss.Place(m.width, m.height, lipgloss.Left, lipgloss.Top, strings.Join(lines, "\n"))
+}
+
+// clipLine cuts s to at most width display columns.
+func clipLine(s string, width int) string {
+	if lipgloss.Width(s) <= width {
+		return s
+	}
+	var b strings.Builder
+	w := 0
+	for _, r := range s {
+		rw := lipgloss.Width(string(r))
+		if w+rw > width {
+			break
+		}
+		b.WriteRune(r)
+		w += rw
+	}
+	return b.String()
 }
 
 // renderMenuItems draws the F2 menu with the cursor entry inverted.

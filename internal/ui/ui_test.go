@@ -470,9 +470,9 @@ func TestSummaryLineShowsSelectionAndCursorEntry(t *testing.T) {
 	send(m, tea.WindowSizeMsg{Width: 100, Height: 30})
 	// rows: .., sub, a.txt, b.txt
 	send(m, specialKey(tea.KeyDown), specialKey(tea.KeyDown)) // cursor on a.txt
-	send(m, specialKey(tea.KeySpace))                          // select a.txt
+	send(m, specialKey(tea.KeySpace))                         // select a.txt
 	send(m, specialKey(tea.KeyDown))                          // cursor on b.txt
-	send(m, specialKey(tea.KeySpace))                          // select b.txt
+	send(m, specialKey(tea.KeySpace))                         // select b.txt
 	if !strings.Contains(m.View().Content, "2 selected") {
 		t.Fatalf("summary line must show the selection count, got %q", m.View().Content)
 	}
