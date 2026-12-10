@@ -158,11 +158,11 @@ func TestMouseDropdownItemClickRunsItem(t *testing.T) {
 		t.Fatalf("F9 must open the first section, open=%v section=%d",
 			m.menuOpen, m.menuSection)
 	}
-	// Item 5 is "List format..." at box row 6, i.e. screen line 7.
+	// Item 4 is "List format..." at box row 5, i.e. screen line 6.
 	if !m.panels[0].listFull {
 		t.Fatal("precondition: list format must start enabled")
 	}
-	send(m, click(2, 7))
+	send(m, click(2, 6))
 	if m.menuOpen {
 		t.Fatal("running an item must close the dropdown")
 	}

@@ -24,25 +24,15 @@ type menuSection struct {
 	items []menuItem
 }
 
-// menuSections builds the five F9 sections in the session language. The
+// menuSections builds the four F9 sections in the session language. The
 // first and last sections act on the left and right panel; the File section
-// acts on the active panel; Command and Options are global.
+// acts on the active panel; Command is global.
 func (m *Model) menuSections() []menuSection {
 	return []menuSection{
 		m.panelSection(0),
 		m.fileSection(),
 		m.commandSection(),
-		m.optionsSection(),
 		m.panelSection(1),
-	}
-}
-
-// notSup builds a run function reporting that an item is not implemented in
-// this version.
-func (m *Model) notSup(label string) func() tea.Cmd {
-	return func() tea.Cmd {
-		m.status = label + ": " + m.tr.MnNotSupported
-		return nil
 	}
 }
 
@@ -80,7 +70,6 @@ func (m *Model) panelSection(i int) menuSection {
 	return menuSection{
 		title: title,
 		items: []menuItem{
-			{label: m.tr.MnListFiles},
 			{label: m.tr.MnQuickView, hotkey: "C-x q", run: func() tea.Cmd {
 				m.setActive(i)
 				if err := m.openViewer(); err != nil {
@@ -121,7 +110,6 @@ func (m *Model) panelSection(i int) menuSection {
 				m.openFilterModal()
 				return nil
 			}},
-			{label: m.tr.MnEncoding, hotkey: "M-e", run: m.notSup(m.tr.MnEncoding)},
 			{label: "---", sep: true},
 			{label: m.tr.MnRefresh, hotkey: "C-r", run: func() tea.Cmd {
 				m.setActive(i)
@@ -186,31 +174,16 @@ func (m *Model) commandSection() menuSection {
 				m.openTreeModal(m.activePanel())
 				return nil
 			}},
-			{label: m.tr.MnFileSearch, run: m.notSup(m.tr.MnFileSearch)},
 			{label: m.tr.MnSwapPanels, hotkey: "C-u", run: func() tea.Cmd {
 				m.swapPanels()
 				return nil
 			}},
-			{label: m.tr.MnCompareDirs, run: m.notSup(m.tr.MnCompareDirs)},
 			{label: "---", sep: true},
 			{label: m.tr.MnToggleHidden, run: func() tea.Cmd {
 				p := m.activePanel()
 				p.showHidden = !p.showHidden
 				return m.reload(p)
 			}},
-		},
-	}
-}
-
-// optionsSection builds the "Options" dropdown; none of its entries are
-// implemented yet, so every item reports the "not supported" status.
-func (m *Model) optionsSection() menuSection {
-	return menuSection{
-		title: m.tr.MenuOptions,
-		items: []menuItem{
-			{label: m.tr.MnConfiguration, run: m.notSup(m.tr.MnConfiguration)},
-			{label: m.tr.MnAppearance, run: m.notSup(m.tr.MnAppearance)},
-			{label: m.tr.MnSaveSettings, run: m.notSup(m.tr.MnSaveSettings)},
 		},
 	}
 }

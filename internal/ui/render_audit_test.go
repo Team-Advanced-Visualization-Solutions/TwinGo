@@ -22,7 +22,7 @@ func TestMenuBarAlwaysVisible(t *testing.T) {
 		t.Fatalf("screen must be exactly 30 lines, got %d", len(lines))
 	}
 	first := plain(lines[0])
-	for _, name := range []string{"Left panel", "File", "Command", "Options", "Right panel"} {
+	for _, name := range []string{"Left panel", "File", "Command", "Right panel"} {
 		if !strings.Contains(first, name) {
 			t.Fatalf("menu bar must contain section %q, got %q", name, first)
 		}
@@ -45,7 +45,7 @@ func TestDropdownFitsScreen(t *testing.T) {
 		if !m.menuOpen {
 			t.Fatalf("F9 must open the dropdown")
 		}
-		for s := 0; s < 5; s++ {
+		for s := 0; s < 4; s++ {
 			lines := strings.Split(m.View().Content, "\n")
 			if len(lines) != size.Height {
 				t.Fatalf("size %dx%d section %d: screen must be exactly %d lines, got %d",
@@ -123,13 +123,13 @@ func TestDropdownNavigation(t *testing.T) {
 	if m.menuCursor != 0 {
 		t.Fatalf("dropdown cursor must start on the first item, got %d", m.menuCursor)
 	}
-	// Items: 0 ListFiles, 1 QuickView, 2 Info, 3 Tree, 4 sep, 5 ListFormat.
-	send(m, specialKey(tea.KeyDown), specialKey(tea.KeyDown), specialKey(tea.KeyDown), specialKey(tea.KeyDown))
-	if m.menuCursor != 5 {
+	// Items: 0 QuickView, 1 Info, 2 Tree, 3 sep, 4 ListFormat.
+	send(m, specialKey(tea.KeyDown), specialKey(tea.KeyDown), specialKey(tea.KeyDown))
+	if m.menuCursor != 4 {
 		t.Fatalf("cursor must skip the separator forward, got %d", m.menuCursor)
 	}
 	send(m, specialKey(tea.KeyUp))
-	if m.menuCursor != 3 {
+	if m.menuCursor != 2 {
 		t.Fatalf("cursor must skip the separator backwards, got %d", m.menuCursor)
 	}
 	send(m, specialKey(tea.KeyRight))
@@ -160,11 +160,11 @@ func TestDropdownSortAndFormat(t *testing.T) {
 	root := makeTree(t)
 	m := NewModel(root, i18n.T(i18n.En))
 	send(m, tea.WindowSizeMsg{Width: 100, Height: 30})
-	// Sort order is item 6 (after the separator at 4).
+	// Sort order is item 5 (after the separator at 3).
 	send(m, specialKey(tea.KeyF9))
 	send(m, specialKey(tea.KeyDown), specialKey(tea.KeyDown), specialKey(tea.KeyDown),
-		specialKey(tea.KeyDown), specialKey(tea.KeyDown))
-	if m.menuCursor != 6 {
+		specialKey(tea.KeyDown))
+	if m.menuCursor != 5 {
 		t.Fatalf("cursor must be on Sort order, got %d", m.menuCursor)
 	}
 	send(m, specialKey(tea.KeyEnter))
@@ -177,11 +177,10 @@ func TestDropdownSortAndFormat(t *testing.T) {
 	if !strings.Contains(m.status, "extension") {
 		t.Fatalf("status must report the new sort order, got %q", m.status)
 	}
-	// List format is item 5; the separator at 4 is skipped by Down.
+	// List format is item 4; the separator at 3 is skipped by Down.
 	send(m, specialKey(tea.KeyF9))
-	send(m, specialKey(tea.KeyDown), specialKey(tea.KeyDown), specialKey(tea.KeyDown),
-		specialKey(tea.KeyDown))
-	if m.menuCursor != 5 {
+	send(m, specialKey(tea.KeyDown), specialKey(tea.KeyDown), specialKey(tea.KeyDown))
+	if m.menuCursor != 4 {
 		t.Fatalf("cursor must be on List format, got %d", m.menuCursor)
 	}
 	send(m, specialKey(tea.KeyEnter))
@@ -201,9 +200,9 @@ func TestDropdownTreeAndInfo(t *testing.T) {
 	send(m, tea.WindowSizeMsg{Width: 100, Height: 30})
 	send(m, specialKey(tea.KeyDown), specialKey(tea.KeyDown)) // cursor on a.txt
 	send(m, specialKey(tea.KeyF9))
-	// Tree is item 3, no separator before it.
-	send(m, specialKey(tea.KeyDown), specialKey(tea.KeyDown), specialKey(tea.KeyDown))
-	if m.menuCursor != 3 {
+	// Tree is item 2, no separator before it.
+	send(m, specialKey(tea.KeyDown), specialKey(tea.KeyDown))
+	if m.menuCursor != 2 {
 		t.Fatalf("cursor must be on Tree, got %d", m.menuCursor)
 	}
 	send(m, specialKey(tea.KeyEnter))
@@ -217,10 +216,10 @@ func TestDropdownTreeAndInfo(t *testing.T) {
 		t.Fatal("tree content must list the sub directory")
 	}
 	send(m, specialKey(tea.KeyEscape))
-	// Info is item 2; the cursor stays on a.txt between the two opens.
+	// Info is item 1; the cursor stays on a.txt between the two opens.
 	send(m, specialKey(tea.KeyF9))
-	send(m, specialKey(tea.KeyDown), specialKey(tea.KeyDown))
-	if m.menuCursor != 2 {
+	send(m, specialKey(tea.KeyDown))
+	if m.menuCursor != 1 {
 		t.Fatalf("cursor must be on Info, got %d", m.menuCursor)
 	}
 	send(m, specialKey(tea.KeyEnter))
@@ -244,7 +243,7 @@ func TestDropdownSwapPanels(t *testing.T) {
 		t.Fatalf("must switch to the Command section, got %d", m.menuSection)
 	}
 	before := m.panels[0]
-	send(m, specialKey(tea.KeyDown), specialKey(tea.KeyDown)) // Swap panels is item 2
+	send(m, specialKey(tea.KeyDown)) // Swap panels is item 1
 	send(m, specialKey(tea.KeyEnter))
 	if m.panels[0] == before {
 		t.Fatal("swap panels must exchange the panel order")
