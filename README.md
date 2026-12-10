@@ -122,3 +122,7 @@ go mod tidy
 go test ./...
 go build -o twg ./cmd/twg
 ```
+
+## License
+
+Released under the MIT License — see [LICENSE](LICENSE).
