@@ -7,7 +7,7 @@ func TestDefaultPaletteUsesNortonCommanderColors(t *testing.T) {
 	checks := map[string]string{
 		"Background":    "4",
 		"BorderActive":  "14",
-		"BorderIdle":    "7",
+		"BorderIdle":    "12",
 		"DirColor":      "15",
 		"FileColor":     "7",
 		"ExeColor":      "10",

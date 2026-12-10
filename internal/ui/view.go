@@ -22,21 +22,21 @@ var (
 	inactiveBorderSty = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.BorderIdle))
 	// Panel titles are strictly black on cyan for the active panel and light
 	// blue on blue for the inactive one, so both read with high contrast.
-	activeTitleSty    = lipgloss.NewStyle().Foreground(lipgloss.Color("0")).Background(lipgloss.Color("6"))
-	inactiveTitleSty  = lipgloss.NewStyle().Foreground(lipgloss.Color("14")).Background(lipgloss.Color("4"))
-	panelBgSty        = lipgloss.NewStyle().Background(lipgloss.Color(pal.Background))
-	dirStyle          = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(pal.DirColor))
-	fileStyle         = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.FileColor))
-	exeStyle          = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(pal.ExeColor))
-	archiveStyle      = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(pal.ArchiveColor))
-	selectedStyle     = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.SelectedText)).Background(lipgloss.Color(pal.SelectedBg))
-	cursorTextSty     = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.CursorText))
-	errorStyle        = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(pal.ErrorColor))
-	fnKeySty          = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.FnKeyFg)).Background(lipgloss.Color(pal.FnKeyBg))
-	fnLabelSty        = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.FnLabelFg)).Background(lipgloss.Color(pal.FnLabelBg))
-	cmdBarSty         = lipgloss.NewStyle().Background(lipgloss.Color(pal.FnKeyBg))
-	promptSty         = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.FileColor))
-	modalStyle        = lipgloss.NewStyle().
+	activeTitleSty   = lipgloss.NewStyle().Foreground(lipgloss.Color("0")).Background(lipgloss.Color("6"))
+	inactiveTitleSty = lipgloss.NewStyle().Foreground(lipgloss.Color("14")).Background(lipgloss.Color("4"))
+	panelBgSty       = lipgloss.NewStyle().Background(lipgloss.Color(pal.Background))
+	dirStyle         = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(pal.DirColor))
+	fileStyle        = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.FileColor))
+	exeStyle         = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(pal.ExeColor))
+	archiveStyle     = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(pal.ArchiveColor))
+	selectedStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.SelectedText)).Background(lipgloss.Color(pal.SelectedBg))
+	cursorTextSty    = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.CursorText))
+	errorStyle       = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(pal.ErrorColor))
+	fnKeySty         = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.FnKeyFg)).Background(lipgloss.Color(pal.FnKeyBg))
+	fnLabelSty       = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.FnLabelFg)).Background(lipgloss.Color(pal.FnLabelBg))
+	cmdBarSty        = lipgloss.NewStyle().Background(lipgloss.Color(pal.FnKeyBg))
+	promptSty        = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.FileColor))
+	modalStyle       = lipgloss.NewStyle().
 				Border(lipgloss.DoubleBorder()).
 				BorderForeground(lipgloss.Color(pal.BorderActive)).
 				BorderBackground(lipgloss.Color(pal.Background)).

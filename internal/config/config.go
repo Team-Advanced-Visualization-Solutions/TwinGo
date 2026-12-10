@@ -8,7 +8,7 @@ package config
 type Palette struct {
 	Background    string // blue panel / window background (ANSI 4)
 	BorderActive  string // bright cyan borders of the active panel and modals (ANSI 14)
-	BorderIdle    string // light grey borders of the inactive panel (ANSI 7)
+	BorderIdle    string // bright blue borders of the inactive panel (ANSI 12)
 	DirColor      string // bright white, bold directories (ANSI 15)
 	FileColor     string // light grey regular files (ANSI 7)
 	ExeColor      string // bright green executables (ANSI 10)
@@ -32,7 +32,7 @@ func DefaultPalette() Palette {
 	return Palette{
 		Background:    "4",
 		BorderActive:  "14",
-		BorderIdle:    "7",
+		BorderIdle:    "12",
 		DirColor:      "15",
 		FileColor:     "7",
 		ExeColor:      "10",

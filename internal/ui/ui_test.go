@@ -7,9 +7,11 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/a-silaev/twingo/internal/config"
 	"github.com/a-silaev/twingo/internal/fs"
 )
 
@@ -756,4 +758,100 @@ func TestViewerModalHasDoubleBorder(t *testing.T) {
 	if !strings.Contains(content, "View: a.txt") {
 		t.Fatalf("viewer title must name the file")
 	}
+}
+
+// TestBorderColorsUniform guards the panel frame: every border glyph of the
+// active panel must share the active border color, every border glyph of the
+// inactive panel must share the idle border color, and neither may be the
+// light grey/white ANSI 37 that matches file text (the "white right wall" bug).
+func TestBorderColorsUniform(t *testing.T) {
+	root := makeTree(t)
+	m := NewModel(root)
+	pane := m.View().Content
+
+	pal := config.DefaultPalette()
+	wantActive := sgrFG(pal.BorderActive)
+	wantIdle := sgrFG(pal.BorderIdle)
+	if wantIdle == sgrFG("7") {
+		t.Fatalf("idle border must not be light grey/white (ANSI 7), got %d", wantIdle)
+	}
+	if wantActive == wantIdle {
+		t.Fatalf("active and idle border colors must differ: %d == %d", wantActive, wantIdle)
+	}
+
+	half := m.width / 2
+	const borderSet = "╔╗╚╝║═╟╣╩╬"
+	left := map[int]bool{}
+	right := map[int]bool{}
+	for _, line := range strings.Split(pane, "\n") {
+		fg := -1
+		col := 0
+		for i := 0; i < len(line); {
+			if line[i] == 0x1b && i+1 < len(line) && line[i+1] == '[' {
+				j := i + 2
+				for j < len(line) && line[j] != 'm' {
+					j++
+				}
+				for _, p := range strings.Split(line[i+2:j], ";") {
+					n, err := strconv.Atoi(p)
+					if err != nil {
+						continue
+					}
+					switch {
+					case n == 0 || n == 39:
+						fg = -1
+					case n >= 30 && n <= 37:
+						fg = n
+					case n >= 90 && n <= 97:
+						fg = n
+					}
+				}
+				i = j + 1
+				continue
+			}
+			ch, size := utf8.DecodeRuneInString(line[i:])
+			if strings.ContainsRune(borderSet, ch) {
+				if col < half {
+					left[fg] = true
+				} else {
+					right[fg] = true
+				}
+			}
+			col++
+			i += size
+		}
+	}
+
+	if len(left) != 1 {
+		t.Fatalf("active panel borders must share one color, got %v", left)
+	}
+	if len(right) != 1 {
+		t.Fatalf("inactive panel borders must share one color, got %v", right)
+	}
+	var lf, rf int
+	for k := range left {
+		lf = k
+	}
+	for k := range right {
+		rf = k
+	}
+	if lf != wantActive {
+		t.Fatalf("active border color = %d, want %d", lf, wantActive)
+	}
+	if rf != wantIdle {
+		t.Fatalf("inactive border color = %d, want %d", rf, wantIdle)
+	}
+}
+
+// sgrFG maps an ANSI palette index (0-15) to the SGR foreground code
+// lipgloss emits for it (30-37 for normal, 90-97 for bright).
+func sgrFG(index string) int {
+	n, err := strconv.Atoi(index)
+	if err != nil {
+		panic(err)
+	}
+	if n < 8 {
+		return 30 + n
+	}
+	return 90 + n - 8
 }
