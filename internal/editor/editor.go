@@ -14,6 +14,8 @@ import (
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+
+	"github.com/a-silaev/twingo/internal/config"
 )
 
 // mode distinguishes the editor states.
@@ -277,16 +279,12 @@ func (m *Model) reloadAfterExternal() {
 	m.status = "Reloaded after external editor"
 }
 
-// resize adapts the textarea to the current terminal size.
+// resize adapts the textarea to the current terminal size. The double-line
+// frame consumes two columns on the sides, one top border line, the status
+// bar line and the bottom border line.
 func (m *Model) resize() {
-	w := m.width
-	if w < 20 {
-		w = 20
-	}
-	h := m.height - 1 // one line reserved for the status bar
-	if h < 3 {
-		h = 3
-	}
+	w := max(m.width-2, 20)
+	h := max(m.height-3, 3)
 	m.ta.SetWidth(w)
 	m.ta.SetHeight(h)
 	m.ta.MaxHeight = 0 // unlimited buffer height
@@ -308,10 +306,15 @@ func (m Model) statusBar() string {
 	if m.status != "" {
 		line += " | " + m.status
 	}
-	return lipgloss.NewStyle().Reverse(true).Render(line)
+	pal := config.DefaultPalette()
+	return lipgloss.NewStyle().
+		Foreground(lipgloss.Color(pal.CursorText)).
+		Background(lipgloss.Color(pal.CursorBg)).
+		Render(line)
 }
 
-// View implements tea.Model.
+// View implements tea.Model. The editor is framed with a Norton Commander
+// style double border on the deep blue background.
 func (m Model) View() tea.View {
 	body := m.ta.View()
 	var extra string
@@ -324,9 +327,46 @@ func (m Model) View() tea.View {
 	default:
 		extra = m.statusBar()
 	}
-	v := tea.NewView(body + "\n" + extra)
+	v := tea.NewView(m.frame(body + "\n" + extra))
 	v.AltScreen = true
 	return v
+}
+
+// frame wraps content in a double-line border: top edge, side walls with the
+// deep blue background and the bottom edge.
+func (m Model) frame(inner string) string {
+	pal := config.DefaultPalette()
+	frameSty := lipgloss.NewStyle().
+		Foreground(lipgloss.Color(pal.BorderActive)).
+		Background(lipgloss.Color(pal.Background))
+
+	w := max(m.width, 20)
+	innerW := w - 2
+	var sb strings.Builder
+	sb.WriteString(frameSty.Render("╔"+strings.Repeat("═", innerW)+"╗") + "\n")
+	for _, line := range strings.Split(inner, "\n") {
+		sb.WriteString(frameSty.Render("║"+padToWidth(line, innerW)+"║") + "\n")
+	}
+	sb.WriteString(frameSty.Render("╚"+strings.Repeat("═", innerW)+"╝"))
+	return sb.String()
+}
+
+// padToWidth pads or clips s to width display columns.
+func padToWidth(s string, width int) string {
+	if lipgloss.Width(s) > width {
+		var b strings.Builder
+		w := 0
+		for _, r := range s {
+			rw := lipgloss.Width(string(r))
+			if w+rw > width {
+				break
+			}
+			b.WriteRune(r)
+			w += rw
+		}
+		return b.String()
+	}
+	return s + strings.Repeat(" ", width-lipgloss.Width(s))
 }
 
 var _ tea.Model = Model{}

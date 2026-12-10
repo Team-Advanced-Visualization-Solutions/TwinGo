@@ -90,6 +90,7 @@ func indexZip(archivePath string, index map[string]FileEntry) error {
 			Size:    info.Size(),
 			ModTime: info.ModTime(),
 			IsDir:   info.IsDir(),
+			Mode:    info.Mode(),
 		}
 		// Index intermediate directories so navigation works even when
 		// the archive lacks explicit directory entries.
@@ -133,6 +134,7 @@ func indexTar(archivePath string, kind archiveKind, index map[string]FileEntry) 
 			Size:    hdr.Size,
 			ModTime: hdr.ModTime,
 			IsDir:   hdr.Typeflag == tar.TypeDir,
+			Mode:    hdr.FileInfo().Mode(),
 		}
 		indexVirtualDirs(name, index)
 	}
@@ -156,6 +158,7 @@ func indexVirtualDirs(name string, index map[string]FileEntry) {
 		index[dir] = FileEntry{
 			Name:  path.Base(dir),
 			IsDir: true,
+			Mode:  os.ModeDir | 0o755,
 		}
 		dir = path.Dir(dir)
 	}

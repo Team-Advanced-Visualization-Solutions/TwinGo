@@ -23,7 +23,15 @@ const (
 	modalInput
 	modalFilter
 	modalViewer
+	modalHelp
+	modalMenu
 )
+
+// menuEntry is one selectable item of the F2 menu.
+type menuEntry struct {
+	label string
+	run   func() tea.Cmd
+}
 
 // modalState describes an open dialog.
 type modalState struct {
@@ -35,6 +43,9 @@ type modalState struct {
 	viewport       viewport.Model
 	action         func() error
 	submit         func(string) error
+	helpBody       string      // static content of the F1 help window
+	menuItems      []menuEntry // selectable items of the F2 menu
+	menuCursor     int         // index of the highlighted menu item
 }
 
 // newTextInput builds a focused single-line input for modals.
@@ -46,13 +57,19 @@ func newTextInput(value, prompt string) textinput.Model {
 	return ti
 }
 
-// resize adapts modal components to the current terminal size.
+// resize adapts modal components to the current terminal size. width is the
+// panel width and height the panel list height; the modal frame consumes two
+// border columns plus two padding columns on each side.
 func (mod *modalState) resize(width, height int) {
-	if mod.kind == modalViewer {
-		mod.viewport.SetWidth(width)
-		mod.viewport.SetHeight(height)
+	innerW := width - 6
+	if innerW < 10 {
+		innerW = 10
 	}
-	mod.input.SetWidth(width)
+	if mod.kind == modalViewer {
+		mod.viewport.SetWidth(innerW)
+		mod.viewport.SetHeight(max(height-3, 3))
+	}
+	mod.input.SetWidth(innerW)
 }
 
 // openFilterModal opens the real-time filter dialog.
@@ -96,7 +113,7 @@ func (m *Model) openViewer() error {
 			return err
 		}
 	}
-	vp := viewport.New(viewport.WithWidth(m.panelWidth()), viewport.WithHeight(m.listHeight()))
+	vp := viewport.New(viewport.WithWidth(max(m.panelWidth()-6, 10)), viewport.WithHeight(max(m.listHeight()-3, 3)))
 	vp.SetContent(content)
 	m.modal = &modalState{
 		kind:     modalViewer,
@@ -351,3 +368,67 @@ func clampCursor(rows []row, idx int) int {
 }
 
 var _ tea.Model = (*Model)(nil)
+
+// helpText is the static content of the F1 help window.
+const helpText = `TwinGo - Norton Commander style file manager
+
+Navigation
+  Up/Down, k/j   move the cursor        Tab      switch panel
+  Enter          open directory/archive Backspace up one level
+
+Selection
+  Insert/Space   toggle selection       Esc      clear selection
+
+Files
+  F3 view   F4 edit   F5 copy   F6 rename/move
+  F7 mkdir  F8 delete Shift+F4 external editor (in editor)
+
+Other
+  / filter   Ctrl+H hidden files   Ctrl+A command line
+  Ctrl+O shell                   F10/ Ctrl+C quit`
+
+// openHelpModal opens the F1 help window.
+func (m *Model) openHelpModal() {
+	m.modal = &modalState{kind: modalHelp, title: "Help", helpBody: helpText}
+}
+
+// openMenuModal opens the F2 menu with the classic NC actions.
+func (m *Model) openMenuModal() {
+	p := m.activePanel()
+	hidden := "off"
+	if p.showHidden {
+		hidden = "on"
+	}
+	m.modal = &modalState{
+		kind:  modalMenu,
+		title: "Menu",
+		menuItems: []menuEntry{
+			{
+				label: "Hidden files: " + hidden,
+				run: func() tea.Cmd {
+					p.showHidden = !p.showHidden
+					if err := p.load(); err != nil {
+						m.status = err.Error()
+					} else {
+						m.status = ""
+					}
+					return nil
+				},
+			},
+			{
+				label: "Filter",
+				run: func() tea.Cmd {
+					m.openFilterModal()
+					return nil
+				},
+			},
+			{
+				label: "Exit",
+				run: func() tea.Cmd {
+					m.quitting = true
+					return tea.Quit
+				},
+			},
+		},
+	}
+}

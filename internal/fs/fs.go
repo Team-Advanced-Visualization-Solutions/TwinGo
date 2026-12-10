@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"os"
 	"time"
 )
 
@@ -16,6 +17,7 @@ type FileEntry struct {
 	Size    int64
 	ModTime time.Time
 	IsDir   bool
+	Mode    os.FileMode // permission and mode bits (drwxr-xr-x etc.)
 }
 
 // FileSystem is the abstraction both the OS and archive backends implement.

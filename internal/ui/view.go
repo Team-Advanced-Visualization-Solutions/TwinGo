@@ -6,31 +6,54 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+
+	"github.com/a-silaev/twingo/internal/config"
+	"github.com/a-silaev/twingo/internal/fs"
 )
+
+// pal is the Norton Commander color palette shared by all UI styles.
+var pal = config.DefaultPalette()
 
 // Styles for the interface.
 var (
-	titleStyle       = lipgloss.NewStyle().Bold(true)
-	activePanelSty   = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("86"))
-	inactivePanelSty = lipgloss.NewStyle().Foreground(lipgloss.Color("245"))
-	cursorStyle      = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("212"))
-	dirStyle         = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("39"))
-	selectedStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("114"))
-	statusStyle      = lipgloss.NewStyle().Foreground(lipgloss.Color("245"))
-	errorStyle       = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("196"))
-	helpStyle        = lipgloss.NewStyle().Foreground(lipgloss.Color("245"))
-	modalStyle       = lipgloss.NewStyle().
-				Border(lipgloss.RoundedBorder()).
-				BorderForeground(lipgloss.Color("39")).
-				Padding(0, 2)
+	titleStyle       = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(pal.BorderActive))
+	activeBorderSty  = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.BorderActive))
+	inactiveBorderSty = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.BorderIdle))
+	activeTitleSty   = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(pal.TitleActiveFg)).Background(lipgloss.Color(pal.TitleActiveBg))
+	inactiveTitleSty = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(pal.BorderIdle))
+	panelBgSty      = lipgloss.NewStyle().Background(lipgloss.Color(pal.Background))
+	dirStyle        = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(pal.DirColor))
+	fileStyle       = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.FileColor))
+	exeStyle        = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(pal.ExeColor))
+	archiveStyle    = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(pal.ArchiveColor))
+	selectedStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.SelectedText)).Background(lipgloss.Color(pal.SelectedBg))
+	cursorTextSty   = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.CursorText))
+	statusStyle     = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.FileColor))
+	errorStyle      = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(pal.ErrorColor))
+	fnKeySty        = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.FnKeyFg)).Background(lipgloss.Color(pal.FnKeyBg))
+	fnLabelSty      = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.FnLabelFg)).Background(lipgloss.Color(pal.FnLabelBg))
+	modalStyle      = lipgloss.NewStyle().
+					Border(lipgloss.DoubleBorder()).
+					BorderForeground(lipgloss.Color(pal.BorderActive)).
+					Background(lipgloss.Color(pal.Background)).
+					Padding(0, 2)
 )
 
-const helpLine = "1Help 2Menu 3View 4Edit 5Copy 6RenMov 7Mkdir 8Delete 10Quit"
+// fnKey is one entry of the bottom function-key bar.
+type fnKey struct{ key, label string }
+
+// fnKeys is the classic NC function-key bar content.
+var fnKeys = []fnKey{
+	{"1", "Help"}, {"2", "Menu"}, {"3", "View"}, {"4", "Edit"},
+	{"5", "Copy"}, {"6", "RenMov"}, {"7", "Mkdir"}, {"8", "Delete"},
+	{"10", "Quit"},
+}
 
 // Init implements tea.Model.
 func (m *Model) Init() tea.Cmd { return nil }
 
-// panelWidth returns the width of one panel in terminal columns.
+// panelWidth returns the outer width of one panel in terminal columns,
+// including the two double-border columns.
 func (m *Model) panelWidth() int {
 	w := m.width / 2
 	if w < 20 {
@@ -39,9 +62,12 @@ func (m *Model) panelWidth() int {
 	return w
 }
 
-// listHeight returns the number of file rows visible per panel.
+// listHeight returns the number of file rows visible per panel. The panel
+// frame adds four extra lines (top border, separator, summary line, bottom
+// border); the main screen adds the status line, the function-key bar and
+// the command line.
 func (m *Model) listHeight() int {
-	h := m.height - 5 // title + status + help + command line + 1 spare
+	h := m.height - 7
 	if h < 3 {
 		h = 3
 	}
@@ -72,13 +98,21 @@ func (m *Model) renderMain() string {
 
 	body := lipgloss.JoinHorizontal(lipgloss.Top, left, right)
 
-	status := m.status
-	statusLine := statusStyle.Render(status)
+	statusLine := statusStyle.Render(m.status)
 	if m.status != "" {
-		statusLine = errorStyle.Render(status)
+		statusLine = errorStyle.Render(m.status)
 	}
-	help := helpStyle.Render(helpLine)
-	return fmt.Sprintf("%s\n%s\n%s\n%s", body, statusLine, help, m.renderCommandLine())
+	return fmt.Sprintf("%s\n%s\n%s\n%s", body, statusLine, renderHelpBar(), m.renderCommandLine())
+}
+
+// renderHelpBar draws the bottom function-key bar: numbers in grey on black,
+// labels in black on cyan, as in Norton Commander.
+func renderHelpBar() string {
+	parts := make([]string, 0, len(fnKeys))
+	for _, k := range fnKeys {
+		parts = append(parts, fnKeySty.Render(k.key)+fnLabelSty.Render(k.label))
+	}
+	return strings.Join(parts, " ")
 }
 
 // renderCommandLine draws the bottom command line: the input when active
@@ -90,15 +124,17 @@ func (m *Model) renderCommandLine() string {
 	return statusStyle.Render(m.activePanel().currentDir() + "$")
 }
 
-// renderPanel draws one panel with its title and file rows.
+// renderPanel draws one panel: double border with the path title embedded in
+// the top edge, file rows, a T-junction separator, the summary line and the
+// bottom border. Total height: listHeight + 4 lines.
 func (m *Model) renderPanel(p *panel, width int) string {
-	var title string
+	innerW := width - 2
+	border := inactiveBorderSty
 	if p.active {
-		title = activePanelSty.Render(p.title())
-	} else {
-		title = inactivePanelSty.Render(p.title())
+		border = activeBorderSty
 	}
 
+	lines := []string{m.renderPanelTop(p, innerW, border)}
 	rows := p.rows()
 	start := 0
 	if p.cursor >= m.listHeight() {
@@ -108,44 +144,128 @@ func (m *Model) renderPanel(p *panel, width int) string {
 	if end > len(rows) {
 		end = len(rows)
 	}
-
-	var lines []string
-	lines = append(lines, title)
 	for i := start; i < end; i++ {
-		lines = append(lines, m.renderRow(p, rows[i], i == p.cursor, width))
+		lines = append(lines, m.renderRow(p, rows[i], i == p.cursor, innerW, border))
 	}
 	for len(lines) < m.listHeight()+1 {
-		lines = append(lines, strings.Repeat(" ", width))
+		lines = append(lines, border.Render("║"+strings.Repeat(" ", innerW)+"║"))
 	}
+	lines = append(lines,
+		border.Render("╟"+strings.Repeat("─", innerW)+"╢"),
+		m.renderSummary(p, innerW, border),
+		border.Render("╚"+strings.Repeat("═", innerW)+"╝"),
+	)
 	return strings.Join(lines, "\n")
 }
 
-// renderRow draws a single file row.
-func (m *Model) renderRow(p *panel, r row, isCursor bool, width int) string {
+// renderPanelTop draws the top border with the panel title embedded. The
+// title of the active panel is inverted (black on cyan), as in NC.
+func (m *Model) renderPanelTop(p *panel, innerW int, border lipgloss.Style) string {
+	title := p.title()
+	maxTitle := innerW - 4
+	if maxTitle < 1 {
+		maxTitle = 1
+	}
+	title = truncate(title, maxTitle)
+
+	titleSty := inactiveTitleSty
+	if p.active {
+		titleSty = activeTitleSty
+	}
+	titleStr := " " + titleSty.Render(title) + " "
+
+	fill := innerW - lipgloss.Width(titleStr)
+	if fill < 0 {
+		fill = 0
+	}
+	leftFill := fill / 2
+	rightFill := fill - leftFill
+	return border.Render("╔"+strings.Repeat("═", leftFill)+titleStr+strings.Repeat("═", rightFill)+"╗")
+}
+
+// renderRow draws a single file row inside the panel borders.
+func (m *Model) renderRow(p *panel, r row, isCursor bool, innerW int, border lipgloss.Style) string {
+	content := m.renderRowContent(p, r, isCursor, innerW)
+	if isCursor {
+		return lipgloss.NewStyle().Background(lipgloss.Color(pal.CursorBg)).Render(
+			border.Render("║") + content + border.Render("║"))
+	}
+	return panelBgSty.Render(border.Render("║") + content + border.Render("║"))
+}
+
+// renderRowContent builds the visible content of one row, padded to innerW.
+func (m *Model) renderRowContent(p *panel, r row, isCursor bool, innerW int) string {
 	marker := "  "
 	if isCursor {
-		marker = cursorStyle.Render("▶ ")
+		marker = cursorTextSty.Render("▶ ")
 	}
+
+	var name string
 	if r.isUp {
-		name := dirStyle.Render("..")
-		return truncate(marker+name, width)
+		name = styledName("..", r.entry, isCursor)
+	} else if !isCursor && p.selected[r.entry.Name] {
+		name = selectedStyle.Render(r.entry.Name + " *")
+	} else {
+		name = styledName(r.entry.Name, r.entry, isCursor)
 	}
 
-	name := r.entry.Name
-	if p.selected[name] {
-		name = selectedStyle.Render(name + " *")
-	} else if r.entry.IsDir {
-		name = dirStyle.Render(name + "/")
+	info := fmt.Sprintf("%8s  %16s", formatSize(r.entry.Size), r.entry.ModTime.Format("02.01.06 15:04"))
+	infoSty := fileStyle
+	if isCursor {
+		infoSty = cursorTextSty
 	}
+	infoStr := infoSty.Render(info)
 
-	info := formatSize(r.entry.Size)
-	date := r.entry.ModTime.Format("02.01.06 15:04")
-	right := fmt.Sprintf("%8s  %16s", info, date)
-	gap := width - lipgloss.Width(marker) - lipgloss.Width(name) - len(right)
+	gap := innerW - lipgloss.Width(marker) - lipgloss.Width(name) - lipgloss.Width(infoStr)
 	if gap < 1 {
 		gap = 1
 	}
-	return truncate(marker+name+strings.Repeat(" ", gap)+right, width)
+	line := marker + name + strings.Repeat(" ", gap) + infoStr
+	return padDisplay(line, innerW)
+}
+
+// styledName renders the entry name with the palette color for its kind.
+func styledName(name string, e fs.FileEntry, isCursor bool) string {
+	if isCursor {
+		return cursorTextSty.Render(displayName(name, e))
+	}
+	switch {
+	case e.IsDir:
+		return dirStyle.Render(displayName(name, e))
+	case isArchiveFile(name):
+		return archiveStyle.Render(name)
+	case e.Mode&0o111 != 0:
+		return exeStyle.Render(name)
+	default:
+		return fileStyle.Render(name)
+	}
+}
+
+// displayName appends the trailing slash used for directories.
+func displayName(name string, e fs.FileEntry) string {
+	if e.IsDir && !strings.HasSuffix(name, "/") {
+		return name + "/"
+	}
+	return name
+}
+
+// renderSummary draws the bottom summary line of a panel: the number of
+// selected items, or the name, size and permissions of the cursor entry.
+func (m *Model) renderSummary(p *panel, innerW int, border lipgloss.Style) string {
+	text := ""
+	if len(p.selected) > 0 {
+		text = fmt.Sprintf("%d selected", len(p.selected))
+	} else if r, ok := p.currentRow(); ok {
+		if r.isUp {
+			text = ".."
+		} else {
+			text = fmt.Sprintf("%s  %s  %s", r.entry.Name, formatSize(r.entry.Size), r.entry.Mode.String())
+		}
+	}
+	text = truncate(text, innerW)
+	content := cursorTextSty.Render(text)
+	content = padDisplay(content, innerW)
+	return panelBgSty.Render(border.Render("║") + content + border.Render("║"))
 }
 
 // formatSize renders a human-readable file size.
@@ -180,7 +300,16 @@ func truncate(s string, width int) string {
 	return b.String() + "…"
 }
 
-// renderModal draws the active modal dialog.
+// padDisplay pads s with spaces up to width display columns.
+func padDisplay(s string, width int) string {
+	w := lipgloss.Width(s)
+	if w >= width {
+		return s
+	}
+	return s + strings.Repeat(" ", width-w)
+}
+
+// renderModal draws the active modal dialog centered on screen.
 func (m *Model) renderModal() string {
 	mod := m.modal
 	var inner string
@@ -193,8 +322,25 @@ func (m *Model) renderModal() string {
 		inner = fmt.Sprintf("%s\n%s", titleStyle.Render(mod.title), mod.input.View())
 	case modalConfirm:
 		inner = fmt.Sprintf("%s\n%s\n(y/n)", titleStyle.Render(mod.title), mod.prompt)
+	case modalHelp:
+		inner = fmt.Sprintf("%s\n\n%s", titleStyle.Render(mod.title), mod.helpBody)
+	case modalMenu:
+		inner = fmt.Sprintf("%s\n%s", titleStyle.Render(mod.title), renderMenuItems(mod))
 	case modalNone:
 		inner = ""
 	}
-	return modalStyle.Render(inner)
+	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, modalStyle.Render(inner))
+}
+
+// renderMenuItems draws the F2 menu with the cursor entry inverted.
+func renderMenuItems(mod *modalState) string {
+	lines := make([]string, 0, len(mod.menuItems))
+	for i, item := range mod.menuItems {
+		if i == mod.menuCursor {
+			lines = append(lines, "▶ "+lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(pal.CursorText)).Background(lipgloss.Color(pal.CursorBg)).Render(item.label))
+		} else {
+			lines = append(lines, "  "+item.label)
+		}
+	}
+	return strings.Join(lines, "\n")
 }

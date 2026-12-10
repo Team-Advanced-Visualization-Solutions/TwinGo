@@ -203,3 +203,33 @@ func TestOpenFile(t *testing.T) {
 		t.Errorf("unexpected content: %q", buf.String())
 	}
 }
+
+func TestOSFileSystemReportsMode(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "exec.sh"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "plain.txt"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, "d"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := NewOSFileSystem().List(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byName := map[string]FileEntry{}
+	for _, e := range entries {
+		byName[e.Name] = e
+	}
+	if byName["exec.sh"].Mode&0o111 == 0 {
+		t.Fatalf("executable must carry execute bits, got %v", byName["exec.sh"].Mode)
+	}
+	if byName["plain.txt"].Mode.Perm() != 0o644 {
+		t.Fatalf("plain file must carry 0644, got %v", byName["plain.txt"].Mode.Perm())
+	}
+	if byName["d"].Mode&os.ModeDir == 0 {
+		t.Fatalf("directory entry must carry ModeDir, got %v", byName["d"].Mode)
+	}
+}

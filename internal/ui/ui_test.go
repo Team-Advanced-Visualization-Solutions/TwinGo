@@ -237,7 +237,7 @@ func TestF4OpensEditorAndSavesFile(t *testing.T) {
 	if m.editor == nil {
 		t.Fatalf("F4 must open the editor for a regular file")
 	}
-	send(m, key("z")) // type into the buffer
+	send(m, key("z"))                                     // type into the buffer
 	send(m, tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl}) // Ctrl+S saves
 	send(m, specialKey(tea.KeyEscape))                    // dirty -> confirm
 	send(m, key("y"))                                     // confirm exit
@@ -289,7 +289,7 @@ func TestF4RejectsInsideArchive(t *testing.T) {
 	}
 
 	m := NewModel(root)
-	send(m, specialKey(tea.KeyDown)) // test.zip
+	send(m, specialKey(tea.KeyDown))  // test.zip
 	send(m, specialKey(tea.KeyEnter)) // enter the archive
 	if !m.activePanel().isArchive() {
 		t.Fatalf("panel must be inside the archive")
@@ -449,5 +449,101 @@ func TestWindowSizeResizesOpenViewer(t *testing.T) {
 	send(m, tea.WindowSizeMsg{Width: 120, Height: 40})
 	if m.modal.viewport.Height() <= 0 {
 		t.Fatalf("viewer must remain valid after resize")
+	}
+}
+
+func TestNortonCommanderBorders(t *testing.T) {
+	root := makeTree(t)
+	m := NewModel(root)
+	send(m, tea.WindowSizeMsg{Width: 100, Height: 30})
+	content := m.View().Content
+	for _, ch := range []string{"╔", "╗", "╚", "╝", "║", "╟", "╢", "═", "─"} {
+		if !strings.Contains(content, ch) {
+			t.Fatalf("panel must use double borders with T-junctions, missing %q", ch)
+		}
+	}
+}
+
+func TestSummaryLineShowsSelectionAndCursorEntry(t *testing.T) {
+	root := makeTree(t)
+	m := NewModel(root)
+	send(m, tea.WindowSizeMsg{Width: 100, Height: 30})
+	// rows: .., sub, a.txt, b.txt
+	send(m, specialKey(tea.KeyDown), specialKey(tea.KeyDown)) // cursor on a.txt
+	send(m, specialKey(tea.KeySpace))                          // select a.txt
+	send(m, specialKey(tea.KeyDown))                          // cursor on b.txt
+	send(m, specialKey(tea.KeySpace))                          // select b.txt
+	if !strings.Contains(m.View().Content, "2 selected") {
+		t.Fatalf("summary line must show the selection count, got %q", m.View().Content)
+	}
+	send(m, specialKey(tea.KeyEscape)) // clear selection
+	send(m, specialKey(tea.KeyUp))     // cursor on a.txt
+	content := m.View().Content
+	if !strings.Contains(content, "a.txt") || !strings.Contains(content, "-rw-r--r--") {
+		t.Fatalf("summary line must show name and permissions, got %q", content)
+	}
+}
+
+func TestHelpWindowF1(t *testing.T) {
+	root := makeTree(t)
+	m := NewModel(root)
+	send(m, specialKey(tea.KeyF1))
+	if m.modal == nil || m.modal.kind != modalHelp {
+		t.Fatalf("F1 must open the help window")
+	}
+	if !strings.Contains(m.View().Content, "TwinGo") {
+		t.Fatalf("help window must contain help text")
+	}
+	send(m, specialKey(tea.KeyEscape))
+	if m.modal != nil {
+		t.Fatalf("Esc must close the help window")
+	}
+}
+
+func TestMenuF2TogglesHiddenFiles(t *testing.T) {
+	root := makeTree(t)
+	m := NewModel(root)
+	send(m, specialKey(tea.KeyF2))
+	if m.modal == nil || m.modal.kind != modalMenu {
+		t.Fatalf("F2 must open the menu")
+	}
+	if !m.activePanel().showHidden {
+		send(m, specialKey(tea.KeyEnter)) // run "Hidden files"
+	}
+	if !m.activePanel().showHidden {
+		t.Fatalf("menu must toggle hidden files")
+	}
+	if m.modal != nil {
+		t.Fatalf("menu must close after running an item")
+	}
+}
+
+func TestMainScreenHeightIsExact(t *testing.T) {
+	root := makeTree(t)
+	m := NewModel(root)
+	for _, size := range []tea.WindowSizeMsg{{Width: 100, Height: 30}, {Width: 120, Height: 40}, {Width: 60, Height: 20}} {
+		send(m, size)
+		lines := strings.Count(m.View().Content, "\n") + 1
+		if lines != size.Height {
+			t.Fatalf("size %dx%d: screen must be exactly %d lines, got %d", size.Width, size.Height, size.Height, lines)
+		}
+	}
+}
+
+func TestViewerModalHasDoubleBorder(t *testing.T) {
+	root := makeTree(t)
+	m := NewModel(root)
+	send(m, tea.WindowSizeMsg{Width: 100, Height: 30})
+	send(m, specialKey(tea.KeyDown), specialKey(tea.KeyDown)) // a.txt
+	send(m, specialKey(tea.KeyF3))
+	if m.modal == nil || m.modal.kind != modalViewer {
+		t.Fatalf("F3 must open the viewer")
+	}
+	content := m.View().Content
+	if !strings.Contains(content, "╔") || !strings.Contains(content, "╚") {
+		t.Fatalf("viewer modal must have a double border, got %q", content)
+	}
+	if !strings.Contains(content, "View: a.txt") {
+		t.Fatalf("viewer title must name the file")
 	}
 }

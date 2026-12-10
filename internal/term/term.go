@@ -53,9 +53,9 @@ func Shell(dir string) *exec.Cmd {
 // CommandLine is the bottom command-line model: a text input with command
 // history navigation (Up/Down on an empty line).
 type CommandLine struct {
-	input    textinput.Model
-	history  []string
-	histIdx  int // index of the next history slot to restore
+	input   textinput.Model
+	history []string
+	histIdx int // index of the next history slot to restore
 }
 
 // NewCommandLine creates an empty command line with the default prompt.

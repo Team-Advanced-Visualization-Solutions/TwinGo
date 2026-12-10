@@ -362,6 +362,10 @@ func (m *Model) handleKey(keyMsg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 	case "esc":
 		p.selected = map[string]bool{}
+	case "f1":
+		m.openHelpModal()
+	case "f2":
+		m.openMenuModal()
 	case "f3":
 		if err := m.openViewer(); err != nil {
 			m.status = err.Error()
@@ -505,6 +509,32 @@ func (m *Model) updateModal(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "end":
 			mod.viewport.GotoBottom()
 		case "esc", "q", "enter":
+			m.modal = nil
+		}
+		return m, nil
+	case modalHelp:
+		switch keyMsg.String() {
+		case "esc", "f1", "f10", "enter", "q":
+			m.modal = nil
+		}
+		return m, nil
+	case modalMenu:
+		switch keyMsg.String() {
+		case "up", "k":
+			mod.menuCursor--
+			if mod.menuCursor < 0 {
+				mod.menuCursor = len(mod.menuItems) - 1
+			}
+		case "down", "j":
+			mod.menuCursor++
+			if mod.menuCursor >= len(mod.menuItems) {
+				mod.menuCursor = 0
+			}
+		case "enter":
+			item := mod.menuItems[mod.menuCursor]
+			m.modal = nil
+			return m, item.run()
+		case "esc", "f2":
 			m.modal = nil
 		}
 		return m, nil

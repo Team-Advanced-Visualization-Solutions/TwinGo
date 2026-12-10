@@ -41,6 +41,7 @@ func (f *OSFileSystem) List(dir string) ([]FileEntry, error) {
 			Size:    info.Size(),
 			ModTime: info.ModTime(),
 			IsDir:   item.IsDir(),
+			Mode:    info.Mode(),
 		})
 	}
 	sortEntries(entries)
@@ -64,6 +65,7 @@ func (f *OSFileSystem) Stat(path string) (FileEntry, error) {
 		Size:    info.Size(),
 		ModTime: info.ModTime(),
 		IsDir:   info.IsDir(),
+		Mode:    info.Mode(),
 	}, nil
 }
 
