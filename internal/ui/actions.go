@@ -25,7 +25,6 @@ const (
 	modalViewer
 	modalHelp
 	modalMenu
-	modalOutput
 )
 
 // menuEntry is one selectable item of the F2 menu.

@@ -3,6 +3,7 @@ package ui
 
 import (
 	"fmt"
+	"os"
 	"path"
 	"path/filepath"
 	"strings"
@@ -33,23 +34,6 @@ type Model struct {
 // started via tea.ExecProcess.
 type execDoneMsg struct{ err error }
 
-// shellOutputMsg carries the combined output of a command line command run
-// inside the active panel directory; it is shown in a modal that closes on
-// any key press.
-type shellOutputMsg struct {
-	output string
-	err    error
-}
-
-// runShellOutput runs the command string through the user's shell inside dir
-// and reports its combined output as a shellOutputMsg.
-func runShellOutput(dir, line string) tea.Cmd {
-	return func() tea.Msg {
-		out, err := term.Command(dir, line).CombinedOutput()
-		return shellOutputMsg{output: string(out), err: err}
-	}
-}
-
 // NewModel creates the application model with both panels starting in dir.
 func NewModel(dir string) *Model {
 	m := &Model{width: 120, height: 30, cmdline: term.NewCommandLine()}
@@ -78,6 +62,7 @@ func NewModel(dir string) *Model {
 type panel struct {
 	fs          fs.FileSystem
 	dir         string // OS directory path
+	prevDir     string // directory to return to via "cd -"
 	archivePath string // archive file being browsed ("" = plain OS directory)
 	innerDir    string // path inside the archive ("" = archive root)
 	parentDir   string // OS directory to return to when leaving the archive
@@ -332,12 +317,12 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		} else {
 			m.status = ""
 		}
-		return m, nil
-	}
-	if done, ok := msg.(shellOutputMsg); ok {
-		m.modal = &modalState{kind: modalOutput, title: "Command output", prompt: done.output}
-		if done.err != nil {
-			m.status = done.err.Error()
+		// The command may have created or removed files: reload both panels
+		// before restoring the TUI.
+		for _, p := range m.panels {
+			if err := p.load(); err != nil {
+				m.status = err.Error()
+			}
 		}
 		return m, nil
 	}
@@ -364,12 +349,26 @@ func (m *Model) handleKey(keyMsg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "down", "j":
 		p.moveCursor(1)
 	case "enter":
-		// A non-empty command line runs the shell command in the active
-		// panel directory; an empty line opens the entry under the cursor.
+		// A non-empty command line runs like in Midnight Commander: "cd" is
+		// handled internally, any other command runs as a terminal task via
+		// tea.ExecProcess with the real stdin/stdout/stderr attached. An
+		// empty line opens the entry under the cursor.
 		if line := strings.TrimSpace(m.cmdline.Value()); line != "" {
 			m.cmdline.Record(line)
 			m.cmdline.Clear()
-			return m, runShellOutput(p.dir, line)
+			if arg, isCd := cdArgument(line); isCd {
+				if err := p.changeDir(arg); err != nil {
+					m.status = err.Error()
+				} else {
+					m.status = ""
+				}
+				return m, nil
+			}
+			cmd := term.ShellTask(p.dir, line)
+			cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+			return m, tea.ExecProcess(cmd, func(err error) tea.Msg {
+				return execDoneMsg{err: err}
+			})
 		}
 		if err := p.enter(); err != nil {
 			m.status = err.Error()
@@ -390,9 +389,20 @@ func (m *Model) handleKey(keyMsg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.status = ""
 		}
 	case " ", "space", "insert":
-		p.toggleSelection()
+		// Space toggles the selection of the entry under the cursor only when
+		// the command line is empty; while typing a command it is inserted as
+		// a normal character.
+		if m.cmdline.Value() == "" {
+			p.toggleSelection()
+			return m, nil
+		}
 	case "/":
-		m.openFilterModal()
+		// "/" opens the quick filter only when the command line is empty;
+		// while typing a command it is inserted as a normal character so that
+		// paths like /tmp survive into the command line.
+		if m.cmdline.Value() == "" {
+			m.openFilterModal()
+		}
 	case "ctrl+h", "alt+.":
 		p.showHidden = !p.showHidden
 		if err := p.load(); err != nil {
@@ -545,10 +555,66 @@ func (m *Model) updateModal(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.modal = nil
 		}
 		return m, nil
-	case modalOutput:
-		// The command output window closes on any key press.
-		m.modal = nil
-		return m, nil
 	}
 	return m, nil
+}
+
+// cdArgument reports whether line is a cd command and returns its argument
+// ("" for a bare "cd").
+func cdArgument(line string) (string, bool) {
+	if line == "cd" {
+		return "", true
+	}
+	rest, ok := strings.CutPrefix(line, "cd ")
+	if !ok {
+		return "", false
+	}
+	return strings.TrimSpace(rest), true
+}
+
+// resolveCD resolves the cd argument to an absolute path: "" and "~" mean
+// the home directory, "-" the panel's previous directory, anything else is
+// resolved relative to the panel's current directory.
+func (p *panel) resolveCD(arg string) (string, error) {
+	switch arg {
+	case "", "~":
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", fmt.Errorf("cd: cannot resolve home directory: %w", err)
+		}
+		return home, nil
+	case "-":
+		if p.prevDir == "" {
+			return "", fmt.Errorf("cd: no previous directory")
+		}
+		return p.prevDir, nil
+	}
+	if filepath.IsAbs(arg) {
+		return filepath.Clean(arg), nil
+	}
+	return filepath.Clean(filepath.Join(p.dir, arg)), nil
+}
+
+// changeDir implements the built-in cd command: it verifies the target is an
+// existing directory, switches the panel to it and remembers the previous
+// directory for "cd -".
+func (p *panel) changeDir(arg string) error {
+	if p.isArchive() {
+		return fmt.Errorf("cd: not available inside an archive")
+	}
+	target, err := p.resolveCD(arg)
+	if err != nil {
+		return err
+	}
+	info, err := os.Stat(target)
+	if err != nil {
+		return fmt.Errorf("cd: %s", err)
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("cd: %s: not a directory", target)
+	}
+	p.prevDir = p.dir
+	p.dir = target
+	p.clearNav()
+	return p.load()
 }

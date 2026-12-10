@@ -321,7 +321,10 @@ func TestPrintableKeysTypeIntoCommandLine(t *testing.T) {
 	}
 }
 
-func TestCommandLineEnterExecutesAndClosesOutput(t *testing.T) {
+// TestEnterNonCdCommandRunsTerminalTask verifies that Enter with a regular
+// command starts a terminal task (tea.ExecProcess) instead of opening an
+// output modal.
+func TestEnterNonCdCommandRunsTerminalTask(t *testing.T) {
 	root := makeTree(t)
 	m := NewModel(root)
 	for _, r := range "echo hi" {
@@ -330,7 +333,7 @@ func TestCommandLineEnterExecutesAndClosesOutput(t *testing.T) {
 	updated, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = updated.(*Model)
 	if cmd == nil {
-		t.Fatal("Enter with a non-empty command line must run the command")
+		t.Fatal("Enter with a non-empty command line must start a terminal task")
 	}
 	if len(m.cmdline.Value()) != 0 {
 		t.Fatal("command line must be cleared after execute")
@@ -338,19 +341,89 @@ func TestCommandLineEnterExecutesAndClosesOutput(t *testing.T) {
 	if m.activePanel().dir != root {
 		t.Fatal("executing a command must not navigate the panel")
 	}
-	// The command output arrives as shellOutputMsg and opens a modal.
-	msg := cmd()
-	send(m, msg)
-	if m.modal == nil || m.modal.kind != modalOutput {
-		t.Fatalf("command output must open an output modal, got %+v", m.modal)
-	}
-	if !strings.Contains(m.View().Content, "hi") {
-		t.Fatalf("output modal must show the command output, got %q", m.View().Content)
-	}
-	// Any key press closes it.
-	send(m, specialKey(tea.KeyEscape))
 	if m.modal != nil {
-		t.Fatal("any key must close the output modal")
+		t.Fatal("no output modal may be opened for terminal tasks")
+	}
+}
+
+// TestCdBuiltinChangesActivePanelDir verifies the built-in cd: it navigates
+// the panel without starting an external process, and "cd -" returns to the
+// previous directory.
+func TestCdBuiltinChangesActivePanelDir(t *testing.T) {
+	root := makeTree(t)
+	sub := filepath.Join(root, "sub")
+	m := NewModel(root)
+	for _, r := range "cd " + sub {
+		send(m, key(string(r)))
+	}
+	updated, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	m = updated.(*Model)
+	if cmd != nil {
+		t.Fatal("built-in cd must not start an external process")
+	}
+	if m.activePanel().dir != sub {
+		t.Fatalf("cd must change the panel directory, got %q", m.activePanel().dir)
+	}
+	if len(m.cmdline.Value()) != 0 {
+		t.Fatal("command line must be cleared after cd")
+	}
+	if m.status != "" {
+		t.Fatalf("successful cd must not set a status, got %q", m.status)
+	}
+	// cd - returns to the previous directory of the panel.
+	for _, r := range "cd -" {
+		send(m, key(string(r)))
+	}
+	send(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	if m.activePanel().dir != root {
+		t.Fatalf("cd - must return to the previous directory, got %q", m.activePanel().dir)
+	}
+}
+
+// TestCdHomeAndErrors verifies "cd ~" resolves to the home directory and a
+// nonexistent target reports a tidy status error without navigating.
+func TestCdHomeAndErrors(t *testing.T) {
+	root := makeTree(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	m := NewModel(root)
+	for _, r := range "cd ~" {
+		send(m, key(string(r)))
+	}
+	send(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	if m.activePanel().dir != home {
+		t.Fatalf("cd ~ must go to the home directory, got %q", m.activePanel().dir)
+	}
+	// A nonexistent directory keeps the panel in place and reports an error.
+	for _, r := range "cd /nonexistent-dir-xyz" {
+		send(m, key(string(r)))
+	}
+	send(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	if m.activePanel().dir != home {
+		t.Fatal("failed cd must not change the panel directory")
+	}
+	if !strings.Contains(m.status, "cd:") {
+		t.Fatalf("failed cd must show a status error, got %q", m.status)
+	}
+}
+
+// TestExecDoneReloadsPanels verifies that both panels are reloaded after a
+// terminal task finishes, since the command may have changed the files.
+func TestExecDoneReloadsPanels(t *testing.T) {
+	root := makeTree(t)
+	m := NewModel(root)
+	if err := os.WriteFile(filepath.Join(root, "newfile.txt"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	send(m, execDoneMsg{})
+	var found bool
+	for _, e := range m.activePanel().entries {
+		if e.Name == "newfile.txt" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("panels must be reloaded after a terminal task finishes")
 	}
 }
 

@@ -235,9 +235,9 @@ func (m *Model) renderRow(p *panel, r row, isCursor bool, innerW int, border lip
 	content := m.renderRowContent(p, r, isCursor, innerW)
 	if isCursor {
 		return restoreBG(lipgloss.NewStyle().Background(lipgloss.Color(pal.CursorBg)).Render(
-			border.Render("║") + content + border.Render("║")), pal.CursorBg)
+			border.Render("║")+content+border.Render("║")), pal.CursorBg)
 	}
-	return restoreBG(panelBgSty.Render(border.Render("║") + content + border.Render("║")), pal.Background)
+	return restoreBG(panelBgSty.Render(border.Render("║")+content+border.Render("║")), pal.Background)
 }
 
 // renderRowContent builds the visible content of one row, padded to innerW.
@@ -312,7 +312,7 @@ func (m *Model) renderSummary(p *panel, innerW int, border lipgloss.Style) strin
 	text = truncate(text, innerW)
 	content := fileStyle.Render(text)
 	content = padDisplay(content, innerW)
-	return restoreBG(panelBgSty.Render(border.Render("║") + content + border.Render("║")), pal.Background)
+	return restoreBG(panelBgSty.Render(border.Render("║")+content+border.Render("║")), pal.Background)
 }
 
 // formatSize renders a human-readable file size.
@@ -371,9 +371,6 @@ func (m *Model) renderModal() string {
 		inner = fmt.Sprintf("%s\n%s\n(y/n)", titleStyle.Render(mod.title), mod.prompt)
 	case modalHelp:
 		inner = fmt.Sprintf("%s\n\n%s", titleStyle.Render(mod.title), mod.helpBody)
-	case modalOutput:
-		body := fitOutput(mod.prompt, m.width-6, max(m.height-6, 3))
-		inner = fmt.Sprintf("%s\n\n%s\n\n(press any key)", titleStyle.Render(mod.title), body)
 	case modalMenu:
 		inner = fmt.Sprintf("%s\n%s", titleStyle.Render(mod.title), renderMenuItems(mod))
 	case modalNone:
@@ -397,22 +394,6 @@ func (m *Model) fitScreen(content string) string {
 		lines[i] = clipLine(lines[i], m.width)
 	}
 	return lipgloss.Place(m.width, m.height, lipgloss.Left, lipgloss.Top, strings.Join(lines, "\n"))
-}
-
-// fitOutput clips command output to w columns and h lines so the modal
-// never exceeds the screen.
-func fitOutput(text string, w, h int) string {
-	if w < 4 {
-		w = 4
-	}
-	lines := strings.Split(text, "\n")
-	if len(lines) > h {
-		lines = append(lines[:h], "[…]")
-	}
-	for i := range lines {
-		lines[i] = clipLine(lines[i], w)
-	}
-	return strings.Join(lines, "\n")
 }
 
 // clipLine cuts s to at most width display columns.

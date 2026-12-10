@@ -4,29 +4,53 @@
 package term
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"runtime"
+	"strings"
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 )
 
-// Command builds an exec.Cmd that runs the given command string through the
-// user's shell inside dir.
-func Command(dir, cmdline string) *exec.Cmd {
+// WaitMessage is printed after a terminal task finishes so the user can read
+// the output before TwinGo is restored.
+const WaitMessage = "Нажмите Enter для возврата в TwinGo..."
+
+// ShellTask builds an exec.Cmd that runs the command string like a classic
+// file-manager task: it echoes the prompt line "<dir>$ <cmd>", runs the
+// command through an interactive shell in dir (stdin/stdout/stderr are the
+// real terminal, so interactive utilities and colors work), then prints
+// WaitMessage and waits for Enter before returning control to the TUI.
+func ShellTask(dir, cmdline string) *exec.Cmd {
+	prompt := dir + "$ " + cmdline
 	var cmd *exec.Cmd
 	if runtime.GOOS == "windows" {
-		cmd = exec.Command("cmd.exe", "/C", cmdline)
+		p := strings.ReplaceAll(prompt, "\"", "")
+		w := strings.ReplaceAll(WaitMessage, "\"", "")
+		script := fmt.Sprintf("echo \"%s\" & %s & echo \"%s\" & pause >nul", p, cmdline, w)
+		sh := os.Getenv("COMSPEC")
+		if sh == "" {
+			sh = "cmd.exe"
+		}
+		cmd = exec.Command(sh, "/C", script)
 	} else {
+		script := fmt.Sprintf("printf '%%s\n' %s; %s; printf '%%s\n' %s; read -r _ || true",
+			singleQuote(prompt), cmdline, singleQuote(WaitMessage))
 		sh := os.Getenv("SHELL")
 		if sh == "" {
 			sh = "/bin/sh"
 		}
-		cmd = exec.Command(sh, "-c", cmdline)
+		cmd = exec.Command(sh, "-c", script)
 	}
 	cmd.Dir = dir
 	return cmd
+}
+
+// singleQuote quotes s as a POSIX shell single-quoted string.
+func singleQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
 // Shell builds an exec.Cmd for the interactive user shell ($SHELL on Unix,
