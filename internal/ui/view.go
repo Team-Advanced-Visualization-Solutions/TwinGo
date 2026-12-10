@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -28,7 +29,6 @@ var (
 	archiveStyle      = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(pal.ArchiveColor))
 	selectedStyle     = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.SelectedText)).Background(lipgloss.Color(pal.SelectedBg))
 	cursorTextSty     = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.CursorText))
-	statusStyle       = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.FileColor))
 	errorStyle        = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(pal.ErrorColor))
 	fnKeySty          = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.FnKeyFg)).Background(lipgloss.Color(pal.FnKeyBg))
 	fnLabelSty        = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.FnLabelFg)).Background(lipgloss.Color(pal.FnLabelBg))
@@ -149,7 +149,7 @@ func (m *Model) renderPanel(p *panel, width int) string {
 		border = activeBorderSty
 	}
 
-	lines := []string{m.panelLine(border, m.renderPanelTop(p, innerW, border))}
+	lines := []string{m.panelLine(m.renderPanelTop(p, innerW, border))}
 	rows := p.rows()
 	start := 0
 	if p.cursor >= m.listHeight() {
@@ -163,20 +163,46 @@ func (m *Model) renderPanel(p *panel, width int) string {
 		lines = append(lines, m.renderRow(p, rows[i], i == p.cursor, innerW, border))
 	}
 	for len(lines) < m.listHeight()+1 {
-		lines = append(lines, m.panelLine(border, border.Render("║"+strings.Repeat(" ", innerW)+"║")))
+		lines = append(lines, m.panelLine(border.Render("║"+strings.Repeat(" ", innerW)+"║")))
 	}
 	lines = append(lines,
-		m.panelLine(border, border.Render("╟"+strings.Repeat("─", innerW)+"╢")),
+		m.panelLine(border.Render("╟"+strings.Repeat("─", innerW)+"╢")),
 		m.renderSummary(p, innerW, border),
-		m.panelLine(border, border.Render("╚"+strings.Repeat("═", innerW)+"╝")),
+		m.panelLine(border.Render("╚"+strings.Repeat("═", innerW)+"╝")),
 	)
 	return strings.Join(lines, "\n")
 }
 
 // panelLine paints a panel border line on the deep blue background so no
 // terminal-black gaps remain between the border glyphs.
-func (m *Model) panelLine(border lipgloss.Style, s string) string {
-	return panelBgSty.Render(s)
+func (m *Model) panelLine(s string) string {
+	return restoreBG(panelBgSty.Render(s), pal.Background)
+}
+
+// restoreBG re-applies the background color after every SGR reset inside a
+// rendered line. Nested lipgloss Style.Render calls terminate with "\x1b[m",
+// which clears ALL SGR state including the outer background — without this
+// fix everything after the first inner reset falls back to the terminal's
+// default black background (black-on-black text on the cursor row).
+func restoreBG(line, bg string) string {
+	if !strings.Contains(line, "\x1b[m") {
+		return line
+	}
+	return strings.ReplaceAll(line, "\x1b[m", "\x1b["+bgCode(bg)+"m") + "\x1b[m"
+}
+
+// bgCode converts an ANSI color index (0-15) to its background SGR parameter:
+// 0-7 -> 40-47, 8-15 -> 100-107. A bare index like "4" is NOT a background
+// code (SGR 4 is blink), so the conversion is mandatory.
+func bgCode(bg string) string {
+	i, err := strconv.Atoi(bg)
+	if err != nil || i < 0 || i > 15 {
+		return "44"
+	}
+	if i < 8 {
+		return strconv.Itoa(40 + i)
+	}
+	return strconv.Itoa(100 + i - 8)
 }
 
 // renderPanelTop draws the top border with the panel title embedded. The
@@ -208,10 +234,10 @@ func (m *Model) renderPanelTop(p *panel, innerW int, border lipgloss.Style) stri
 func (m *Model) renderRow(p *panel, r row, isCursor bool, innerW int, border lipgloss.Style) string {
 	content := m.renderRowContent(p, r, isCursor, innerW)
 	if isCursor {
-		return lipgloss.NewStyle().Background(lipgloss.Color(pal.CursorBg)).Render(
-			border.Render("║") + content + border.Render("║"))
+		return restoreBG(lipgloss.NewStyle().Background(lipgloss.Color(pal.CursorBg)).Render(
+			border.Render("║") + content + border.Render("║")), pal.CursorBg)
 	}
-	return panelBgSty.Render(border.Render("║") + content + border.Render("║"))
+	return restoreBG(panelBgSty.Render(border.Render("║") + content + border.Render("║")), pal.Background)
 }
 
 // renderRowContent builds the visible content of one row, padded to innerW.
@@ -284,9 +310,9 @@ func (m *Model) renderSummary(p *panel, innerW int, border lipgloss.Style) strin
 		}
 	}
 	text = truncate(text, innerW)
-	content := cursorTextSty.Render(text)
+	content := fileStyle.Render(text)
 	content = padDisplay(content, innerW)
-	return panelBgSty.Render(border.Render("║") + content + border.Render("║"))
+	return restoreBG(panelBgSty.Render(border.Render("║") + content + border.Render("║")), pal.Background)
 }
 
 // formatSize renders a human-readable file size.

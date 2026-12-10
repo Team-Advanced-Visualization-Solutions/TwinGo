@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -541,6 +542,51 @@ func TestNCVisualLayout(t *testing.T) {
 	if !strings.Contains(content, "\x1b[44m") {
 		t.Fatal("rendered output must contain the blue background code \x1b[44m")
 	}
+
+	// 4. The cursor row must be cyan; the background must survive every
+	// inner SGR reset, so no bare reset may be followed by unpainted text.
+	if !strings.Contains(content, "\x1b[46m") {
+		t.Fatal("rendered output must contain the cyan cursor-row code \x1b[46m")
+	}
+	for i, line := range lines[:28] {
+		for {
+			idx := strings.Index(line, "\x1b[m")
+			if idx < 0 {
+				break
+			}
+			after := line[idx+3:]
+			if after != "" && !paintsBackground(after) {
+				t.Fatalf("line %d: SGR reset not re-painted with a background code", i)
+			}
+			line = after
+		}
+	}
+}
+
+// paintsBackground reports whether s starts with an SGR sequence that sets a
+// background color (params 40-47, 100-107 or 48 for extended colors).
+func paintsBackground(s string) bool {
+	if !strings.HasPrefix(s, "\x1b[") {
+		return false
+	}
+	end := strings.Index(s, "m")
+	if end < 0 {
+		return false
+	}
+	params := s[2:end]
+	if params == "" {
+		return false
+	}
+	for _, p := range strings.Split(params, ";") {
+		n, err := strconv.Atoi(p)
+		if err != nil {
+			return false
+		}
+		if (n >= 40 && n <= 47) || (n >= 100 && n <= 107) || n == 48 {
+			return true
+		}
+	}
+	return false
 }
 
 func TestNortonCommanderBorders(t *testing.T) {
