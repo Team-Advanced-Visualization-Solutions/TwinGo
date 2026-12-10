@@ -1053,3 +1053,53 @@ func TestRowNamesAligned(t *testing.T) {
 		t.Fatal(".. row must be indented by one space")
 	}
 }
+
+// TestCursorMemoryRestoredOnReturn verifies that leaving a directory and
+// coming back puts the cursor on the entry it was on before the trip.
+func TestCursorMemoryRestoredOnReturn(t *testing.T) {
+	root := makeTree(t)
+	m := NewModel(root)
+	p := m.activePanel()
+
+	// Rows (dirs first): .., sub, a.txt, b.txt — park on sub and enter it.
+	p.moveCursor(1)
+	if r, ok := p.currentRow(); !ok || r.entry.Name != "sub" {
+		t.Fatalf("expected cursor on sub, got %+v", r)
+	}
+	if err := p.enter(); err != nil {
+		t.Fatal(err)
+	}
+	if p.cursor != 0 {
+		t.Fatalf("cursor must reset inside a new directory, got %d", p.cursor)
+	}
+
+	// Return: the cursor must land back on sub, the entry we left from.
+	if err := p.goUp(); err != nil {
+		t.Fatal(err)
+	}
+	if r, ok := p.currentRow(); !ok || r.entry.Name != "sub" {
+		t.Fatalf("cursor must return to sub, got %+v (cursor=%d)", r, p.cursor)
+	}
+}
+
+// TestCursorMemoryDeletedEntry verifies that a remembered entry which no
+// longer exists does not break navigation: the cursor stays at the top.
+func TestCursorMemoryDeletedEntry(t *testing.T) {
+	root := makeTree(t)
+	m := NewModel(root)
+	p := m.activePanel()
+
+	p.moveCursor(1) // sub
+	if err := p.enter(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(filepath.Join(root, "sub")); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.goUp(); err != nil {
+		t.Fatal(err)
+	}
+	if p.cursor != 0 {
+		t.Fatalf("missing remembered entry must leave the cursor at the top, got %d", p.cursor)
+	}
+}

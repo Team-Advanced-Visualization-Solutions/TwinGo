@@ -68,6 +68,7 @@ type panel struct {
 	parentDir   string // OS directory to return to when leaving the archive
 	entries     []fs.FileEntry
 	cursor      int // index into rows() (0 may be "..")
+	cursorMem   map[string]string // dir key -> entry name remembered on leave
 	selected    map[string]bool
 	filter      string
 	showHidden  bool
@@ -153,6 +154,45 @@ func (p *panel) clearNav() {
 	p.selected = map[string]bool{}
 }
 
+// navKey identifies the directory whose cursor position is remembered.
+// Archive locations include the archive path so identical inner paths of
+// different archives never share a remembered position.
+func (p *panel) navKey() string {
+	if p.isArchive() {
+		return p.archivePath + "#" + p.innerDir
+	}
+	return p.dir
+}
+
+// rememberCursor stores the entry under the cursor for the current
+// directory so the position can be restored when the user comes back.
+func (p *panel) rememberCursor() {
+	r, ok := p.currentRow()
+	if !ok || r.isUp {
+		return
+	}
+	if p.cursorMem == nil {
+		p.cursorMem = map[string]string{}
+	}
+	p.cursorMem[p.navKey()] = r.entry.Name
+}
+
+// restoreCursor moves the cursor back to the entry remembered for the
+// current directory, if it still exists; otherwise the cursor stays where
+// navigation left it.
+func (p *panel) restoreCursor() {
+	name, ok := p.cursorMem[p.navKey()]
+	if !ok {
+		return
+	}
+	for i, r := range p.rows() {
+		if !r.isUp && r.entry.Name == name {
+			p.cursor = i
+			return
+		}
+	}
+}
+
 // moveCursor moves the cursor by delta, clamped to the row list.
 func (p *panel) moveCursor(delta int) {
 	n := len(p.rows())
@@ -221,29 +261,40 @@ func (p *panel) enter() error {
 		if err != nil {
 			return err
 		}
+		p.rememberCursor()
 		p.fs = afs
 		p.archivePath = archivePath
 		p.parentDir = p.dir
 		p.innerDir = ""
 		p.clearNav()
-		return p.load()
+		if err := p.load(); err != nil {
+			return err
+		}
+		p.restoreCursor()
+		return nil
 	}
 	if !r.entry.IsDir {
 		// Launching regular files is a later stage; ignore for now.
 		return nil
 	}
+	p.rememberCursor()
 	if p.isArchive() {
 		p.innerDir = path.Join(p.innerDir, r.entry.Name)
 	} else {
 		p.dir = filepath.Join(p.dir, r.entry.Name)
 	}
 	p.clearNav()
-	return p.load()
+	if err := p.load(); err != nil {
+		return err
+	}
+	p.restoreCursor()
+	return nil
 }
 
 // goUp moves one level up, or leaves the archive when at its root.
 func (p *panel) goUp() error {
 	if p.isArchive() {
+		p.rememberCursor()
 		if p.innerDir == "" {
 			p.fs = fs.NewOSFileSystem()
 			p.dir = p.parentDir
@@ -258,14 +309,23 @@ func (p *panel) goUp() error {
 			p.innerDir = up
 		}
 		p.clearNav()
-		return p.load()
+		if err := p.load(); err != nil {
+			return err
+		}
+		p.restoreCursor()
+		return nil
 	}
 	if !p.showUp() {
 		return nil
 	}
+	p.rememberCursor()
 	p.dir = filepath.Dir(p.dir)
 	p.clearNav()
-	return p.load()
+	if err := p.load(); err != nil {
+		return err
+	}
+	p.restoreCursor()
+	return nil
 }
 
 // title returns the panel title shown in the header.
@@ -613,8 +673,13 @@ func (p *panel) changeDir(arg string) error {
 	if !info.IsDir() {
 		return fmt.Errorf("cd: %s: not a directory", target)
 	}
+	p.rememberCursor()
 	p.prevDir = p.dir
 	p.dir = target
 	p.clearNav()
-	return p.load()
+	if err := p.load(); err != nil {
+		return err
+	}
+	p.restoreCursor()
+	return nil
 }
