@@ -72,6 +72,17 @@ func (mod *modalState) resize(width, height int) {
 	mod.input.SetWidth(innerW)
 }
 
+// resizeFullscreen adapts the full-screen viewer to terminal dimensions: the
+// frame consumes two side columns, one top border line, the function-key bar
+// line and the bottom border line.
+func (mod *modalState) resizeFullscreen(width, height int) {
+	if mod.kind != modalViewer {
+		return
+	}
+	mod.viewport.SetWidth(max(width-2, 10))
+	mod.viewport.SetHeight(max(height-3, 3))
+}
+
 // openFilterModal opens the real-time filter dialog.
 func (m *Model) openFilterModal() {
 	p := m.activePanel()
@@ -113,7 +124,9 @@ func (m *Model) openViewer() error {
 			return err
 		}
 	}
-	vp := viewport.New(viewport.WithWidth(max(m.panelWidth()-6, 10)), viewport.WithHeight(max(m.listHeight()-3, 3)))
+	// The viewer is full-screen: the frame consumes two side columns and the
+	// top/bottom borders plus the key bar consume three lines.
+	vp := viewport.New(viewport.WithWidth(max(m.width-2, 10)), viewport.WithHeight(max(m.height-3, 3)))
 	vp.SetContent(content)
 	m.modal = &modalState{
 		kind:     modalViewer,

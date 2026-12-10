@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 func newTestModel(t *testing.T, content string, save func(string) error) Model {
@@ -212,5 +213,27 @@ func TestViewRendersAltScreen(t *testing.T) {
 	}
 	if !strings.Contains(v.Content, "some text") {
 		t.Fatalf("view must contain the buffer content")
+	}
+}
+
+// TestSetSizeAndKeysBar verifies that the editor adopts the terminal size
+// handed over by the host UI and shows the function-key bar at the bottom.
+func TestSetSizeAndKeysBar(t *testing.T) {
+	em := New("notes.txt", "hello world\n", nil)
+	em.SetSize(100, 30)
+	lines := strings.Split(em.View().Content, "\n")
+	if len(lines) != 30 {
+		t.Fatalf("editor must fill the terminal height, got %d lines", len(lines))
+	}
+	for i, line := range lines {
+		if lipgloss.Width(line) != 100 {
+			t.Fatalf("line %d must span the full width, got %d", i, lipgloss.Width(line))
+		}
+	}
+	joined := strings.Join(lines, "\n")
+	for _, want := range []string{"Ctrl+S", "Ctrl+F", "Shift+F4", "Esc/F10"} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("key bar must mention %q", want)
+		}
 	}
 }

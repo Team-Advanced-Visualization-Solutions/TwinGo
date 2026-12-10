@@ -4,12 +4,14 @@ import (
 	"archive/zip"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/a-silaev/twingo/internal/config"
 	"github.com/a-silaev/twingo/internal/fs"
@@ -864,6 +866,15 @@ type cell struct {
 	col int // display column index
 }
 
+// ansiSeqRe matches SGR escape sequences so tests can assert on the
+// visible characters only.
+var ansiSeqRe = regexp.MustCompile(`\x1b\[[0-9;]*m`)
+
+// plain strips ANSI SGR sequences from a rendered line.
+func plain(s string) string {
+	return ansiSeqRe.ReplaceAllString(s, "")
+}
+
 // parseCells splits a rendered line into cells, tracking foreground and
 // background SGR state.
 func parseCells(line string) []cell {
@@ -1101,5 +1112,41 @@ func TestCursorMemoryDeletedEntry(t *testing.T) {
 	}
 	if p.cursor != 0 {
 		t.Fatalf("missing remembered entry must leave the cursor at the top, got %d", p.cursor)
+	}
+}
+
+// TestViewerFullScreen verifies that the F3 viewer fills the whole terminal
+// and carries a function-key bar at the bottom.
+func TestViewerFullScreen(t *testing.T) {
+	root := makeTree(t)
+	m := NewModel(root)
+	// Rows: .., sub, a.txt, b.txt — land on a.txt and open the viewer.
+	send(m, specialKey(tea.KeyDown), specialKey(tea.KeyDown), specialKey(tea.KeyF3))
+	if m.modal == nil || m.modal.kind != modalViewer {
+		t.Fatal("viewer modal must open on F3")
+	}
+	lines := strings.Split(m.View().Content, "\n")
+	if len(lines) != m.height {
+		t.Fatalf("viewer must fill the terminal height, got %d lines", len(lines))
+	}
+	for i, line := range lines {
+		if lipgloss.Width(line) != m.width {
+			t.Fatalf("line %d must span the full width, got %d", i, lipgloss.Width(line))
+		}
+	}
+	top := plain(lines[0])
+	if !strings.HasPrefix(top, "╔") || !strings.HasSuffix(top, "╗") {
+		t.Fatalf("viewer top edge must be a framed border, got %q", top)
+	}
+	if !strings.Contains(lines[0], "a.txt") {
+		t.Fatalf("viewer title must name the file, got %q", lines[0])
+	}
+	last := plain(lines[len(lines)-1])
+	if !strings.HasPrefix(last, "╚") || !strings.HasSuffix(last, "╝") {
+		t.Fatalf("viewer bottom edge must be a framed border, got %q", last)
+	}
+	joined := strings.Join(lines, "\n")
+	if !strings.Contains(joined, "Esc") || !strings.Contains(joined, "close") {
+		t.Fatal("viewer key bar must mention Esc/close")
 	}
 }

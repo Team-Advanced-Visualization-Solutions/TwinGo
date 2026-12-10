@@ -40,6 +40,9 @@ func (m *Model) openEditor() error {
 	em := editor.New(target, content, func(s string) error {
 		return os.WriteFile(target, []byte(s), 0o644)
 	})
+	// The editor opens mid-session, when no fresh WindowSizeMsg arrives, so
+	// hand it the current terminal size explicitly.
+	em.SetSize(m.width, m.height)
 	m.editor = &em
 	return nil
 }

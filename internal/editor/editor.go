@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"unicode/utf8"
 
 	"charm.land/bubbles/v2/textarea"
 	"charm.land/bubbles/v2/textinput"
@@ -71,6 +72,15 @@ func New(path, content string, save func(string) error) Model {
 
 // Init implements tea.Model: focuses the textarea on start.
 func (m Model) Init() tea.Cmd { return m.ta.Focus() }
+
+// SetSize applies terminal dimensions handed over by the host UI. The editor
+// opens in the middle of a session, when no fresh WindowSizeMsg arrives, so
+// the caller must pass the current size explicitly.
+func (m *Model) SetSize(width, height int) {
+	m.width = width
+	m.height = height
+	m.resize()
+}
 
 // Closed reports whether the user has requested to leave the editor.
 func (m Model) Closed() bool { return m.closed }
@@ -281,10 +291,10 @@ func (m *Model) reloadAfterExternal() {
 
 // resize adapts the textarea to the current terminal size. The double-line
 // frame consumes two columns on the sides, one top border line, the status
-// bar line and the bottom border line.
+// bar line, the function-key bar line and the bottom border line.
 func (m *Model) resize() {
 	w := max(m.width-2, 20)
-	h := max(m.height-3, 3)
+	h := max(m.height-4, 3)
 	m.ta.SetWidth(w)
 	m.ta.SetHeight(h)
 	m.ta.MaxHeight = 0 // unlimited buffer height
@@ -313,6 +323,42 @@ func (m Model) statusBar() string {
 		Render(line)
 }
 
+// keysBar renders the bottom function-key hints in the Norton Commander
+// style of the main screen: keys in grey on black, labels in black on cyan,
+// spread evenly across the terminal width.
+func (m Model) keysBar() string {
+	pal := config.DefaultPalette()
+	keySty := lipgloss.NewStyle().
+		Foreground(lipgloss.Color(pal.FnKeyFg)).
+		Background(lipgloss.Color(pal.FnKeyBg))
+	labelSty := lipgloss.NewStyle().
+		Foreground(lipgloss.Color(pal.FnLabelFg)).
+		Background(lipgloss.Color(pal.FnLabelBg))
+	keys := []struct{ key, label string }{
+		{"Ctrl+S", "Save"},
+		{"Ctrl+F", "Search"},
+		{"Shift+F4", "External editor"},
+		{"Esc/F10", "Exit"},
+	}
+	w := max(m.width, 1)
+	n := len(keys)
+	seg := w / n
+	extra := w % n
+	var sb strings.Builder
+	for i, k := range keys {
+		btn := keySty.Render(k.key) + labelSty.Render(k.label)
+		target := seg
+		if i == n-1 {
+			target += extra
+		}
+		if bw := lipgloss.Width(btn); bw < target {
+			btn += labelSty.Render(strings.Repeat(" ", target-bw))
+		}
+		sb.WriteString(btn)
+	}
+	return sb.String()
+}
+
 // View implements tea.Model. The editor is framed with a Norton Commander
 // style double border on the deep blue background.
 func (m Model) View() tea.View {
@@ -325,7 +371,7 @@ func (m Model) View() tea.View {
 		extra = lipgloss.NewStyle().Bold(true).Render(
 			"Unsaved changes. Exit without saving? (y/n)")
 	default:
-		extra = m.statusBar()
+		extra = m.statusBar() + "\n" + m.keysBar()
 	}
 	// Enforce exact terminal bounds so the frame never exceeds the screen.
 	framed := strings.Split(m.frame(body+"\n"+extra), "\n")
@@ -361,20 +407,43 @@ func (m Model) frame(inner string) string {
 
 // padToWidth pads or clips s to width display columns.
 func padToWidth(s string, width int) string {
-	if lipgloss.Width(s) > width {
-		var b strings.Builder
-		w := 0
-		for _, r := range s {
-			rw := lipgloss.Width(string(r))
-			if w+rw > width {
-				break
-			}
-			b.WriteRune(r)
-			w += rw
-		}
-		return b.String()
+	if lipgloss.Width(s) <= width {
+		return s + strings.Repeat(" ", width-lipgloss.Width(s))
 	}
-	return s + strings.Repeat(" ", width-lipgloss.Width(s))
+	var b strings.Builder
+	w := 0
+	i := 0
+	for i < len(s) {
+		if s[i] == 0x1b {
+			// Copy a whole escape sequence verbatim: it has zero display
+			// width, so its bytes must not be counted as columns. A CSI
+			// sequence is ESC '[' followed by parameter bytes (0x30-0x3F)
+			// and a final byte in 0x40-0x7E; anything else is a two-byte
+			// escape.
+			j := i + 1
+			if j < len(s) && s[j] == '[' {
+				j++
+				for j < len(s) && (s[j] < 0x40 || s[j] > 0x7e) {
+					j++
+				}
+			}
+			if j < len(s) {
+				j++
+			}
+			b.WriteString(s[i:j])
+			i = j
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(s[i:])
+		rw := lipgloss.Width(string(r))
+		if w+rw > width {
+			break
+		}
+		b.WriteString(s[i : i+size])
+		w += rw
+		i += size
+	}
+	return b.String()
 }
 
 var _ tea.Model = Model{}

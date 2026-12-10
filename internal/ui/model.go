@@ -67,7 +67,7 @@ type panel struct {
 	innerDir    string // path inside the archive ("" = archive root)
 	parentDir   string // OS directory to return to when leaving the archive
 	entries     []fs.FileEntry
-	cursor      int // index into rows() (0 may be "..")
+	cursor      int               // index into rows() (0 may be "..")
 	cursorMem   map[string]string // dir key -> entry name remembered on leave
 	selected    map[string]bool
 	filter      string
@@ -367,7 +367,11 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width, m.height = size.Width, size.Height
 		m.cmdline.SetWidth(m.width - 2)
 		if m.modal != nil {
-			m.modal.resize(m.panelWidth(), m.listHeight())
+			if m.modal.kind == modalViewer {
+				m.modal.resizeFullscreen(m.width, m.height)
+			} else {
+				m.modal.resize(m.panelWidth(), m.listHeight())
+			}
 		}
 		return m, nil
 	}

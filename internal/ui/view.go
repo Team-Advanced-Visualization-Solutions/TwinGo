@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -112,16 +113,20 @@ func (m *Model) renderMain() string {
 	return m.fitScreen(strings.Join([]string{body, m.renderCommandLine(), m.renderHelpBar()}, "\n"))
 }
 
-// renderHelpBar draws the bottom function-key bar: numbers in grey on black,
-// labels in black on cyan, as in Norton Commander. The keys are distributed
-// evenly across the full terminal width: every button's cyan background is
-// extended with spaces on the right so the bar spans the whole screen.
+// renderHelpBar draws the bottom function-key bar of the main screen.
 func (m *Model) renderHelpBar() string {
-	n := len(fnKeys)
-	width := m.width
+	return fnBar(m.width, fnKeys)
+}
+
+// fnBar lays out function-key buttons evenly across width columns in the
+// Norton Commander style: keys in grey on black, labels in black on cyan.
+// Every button's cyan background is extended with spaces on the right so the
+// bar spans the whole width.
+func fnBar(width int, keys []fnKey) string {
+	n := len(keys)
 	if n == 0 || width <= 0 {
 		parts := make([]string, 0, n)
-		for _, k := range fnKeys {
+		for _, k := range keys {
 			parts = append(parts, fnKeySty.Render(k.key)+fnLabelSty.Render(k.label))
 		}
 		return strings.Join(parts, " ")
@@ -129,7 +134,7 @@ func (m *Model) renderHelpBar() string {
 	seg := width / n
 	extra := width % n
 	parts := make([]string, 0, n)
-	for i, k := range fnKeys {
+	for i, k := range keys {
 		btn := fnKeySty.Render(k.key) + fnLabelSty.Render(k.label)
 		target := seg
 		if i == n-1 {
@@ -141,6 +146,14 @@ func (m *Model) renderHelpBar() string {
 		parts = append(parts, btn)
 	}
 	return strings.Join(parts, "")
+}
+
+// viewerKeys is the function-key bar shown at the bottom of the F3 viewer.
+var viewerKeys = []fnKey{
+	{"↑↓", "scroll"},
+	{"PgUp/PgDn", "page"},
+	{"Home/End", "top/bottom"},
+	{"Esc", "close"},
 }
 
 // renderCommandLine draws the always-visible command line directly under the
@@ -375,22 +388,49 @@ func formatSize(size int64) string {
 	return fmt.Sprintf("%.1f %cB", float64(size)/float64(div), "KMGT"[exp])
 }
 
-// truncate clips s to width display columns.
+// clipANSI truncates s to width display columns, copying escape sequences
+// verbatim so their control bytes are never counted as display width.
+func clipANSI(s string, width int) string {
+	var b strings.Builder
+	w := 0
+	i := 0
+	for i < len(s) {
+		if s[i] == 0x1b {
+			// CSI: ESC '[' + parameter bytes (0x30-0x3F) + final byte
+			// (0x40-0x7E); any other escape is two bytes. The whole
+			// sequence is copied verbatim and never counted as width.
+			j := i + 1
+			if j < len(s) && s[j] == '[' {
+				j++
+				for j < len(s) && (s[j] < 0x40 || s[j] > 0x7e) {
+					j++
+				}
+			}
+			if j < len(s) {
+				j++
+			}
+			b.WriteString(s[i:j])
+			i = j
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(s[i:])
+		rw := lipgloss.Width(string(r))
+		if w+rw > width {
+			break
+		}
+		b.WriteString(s[i : i+size])
+		w += rw
+		i += size
+	}
+	return b.String()
+}
+
+// truncate clips s to width display columns, marking the cut with an ellipsis.
 func truncate(s string, width int) string {
 	if lipgloss.Width(s) <= width {
 		return s
 	}
-	var b strings.Builder
-	w := 0
-	for _, r := range s {
-		rw := lipgloss.Width(string(r))
-		if w+rw > width-1 {
-			break
-		}
-		b.WriteRune(r)
-		w += rw
-	}
-	return b.String() + "…"
+	return clipANSI(s, width-1) + "…"
 }
 
 // padDisplay pads s with spaces up to width display columns.
@@ -402,13 +442,15 @@ func padDisplay(s string, width int) string {
 	return s + strings.Repeat(" ", width-w)
 }
 
-// renderModal draws the active modal dialog centered on screen.
+// renderModal draws the active modal dialog centered on screen. The viewer
+	// is the exception: it fills the whole terminal.
 func (m *Model) renderModal() string {
 	mod := m.modal
+	if mod.kind == modalViewer {
+		return m.renderViewer(mod)
+	}
 	var inner string
 	switch mod.kind {
-	case modalViewer:
-		inner = fmt.Sprintf("%s\n\n%s", titleStyle.Render(mod.title), mod.viewport.View())
 	case modalFilter:
 		inner = fmt.Sprintf("%s\n%s", titleStyle.Render(mod.title), mod.input.View())
 	case modalInput:
@@ -447,17 +489,33 @@ func clipLine(s string, width int) string {
 	if lipgloss.Width(s) <= width {
 		return s
 	}
-	var b strings.Builder
-	w := 0
-	for _, r := range s {
-		rw := lipgloss.Width(string(r))
-		if w+rw > width {
-			break
-		}
-		b.WriteRune(r)
-		w += rw
+	return clipANSI(s, width)
+}
+
+// renderViewer draws the F3 viewer full-screen: a double-line frame with the
+// file name embedded in the top edge, the viewport filling the middle and the
+// function-key bar at the bottom, as in Norton Commander's view window.
+func (m *Model) renderViewer(mod *modalState) string {
+	frameSty := lipgloss.NewStyle().
+		Foreground(lipgloss.Color(pal.BorderActive)).
+		Background(lipgloss.Color(pal.Background))
+	w := max(m.width, 20)
+	innerW := w - 2
+
+	title := " " + mod.title + " "
+	fill := innerW - 2 - lipgloss.Width(title)
+	if fill < 0 {
+		title = clipLine(title, innerW-2)
+		fill = 0
 	}
-	return b.String()
+
+	lines := []string{frameSty.Render("╔" + strings.Repeat("═", 2) + title + strings.Repeat("═", fill) + "╗")}
+	for _, line := range strings.Split(mod.viewport.View(), "\n") {
+		lines = append(lines, frameSty.Render("║"+padDisplay(line, innerW)+"║"))
+	}
+	lines = append(lines, frameSty.Render("║"+padDisplay(fnBar(innerW, viewerKeys), innerW)+"║"))
+	lines = append(lines, frameSty.Render("╚"+strings.Repeat("═", innerW)+"╝"))
+	return m.fitScreen(strings.Join(lines, "\n"))
 }
 
 // renderMenuItems draws the F2 menu with the cursor entry inverted.
