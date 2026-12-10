@@ -26,18 +26,38 @@ type Model struct {
 	quitting bool
 	editor   *editor.Model // non-nil while the built-in editor (F4) is open
 
-	cmdline       term.CommandLine // bottom command line (Ctrl+A)
-	cmdlineActive bool             // true while the command line has focus
+	cmdline term.CommandLine // bottom command line, always focused
 }
 
-// execDoneMsg reports the result of a foreground process (command line or
-// Ctrl+O shell) started via tea.ExecProcess.
+// execDoneMsg reports the result of a foreground process (Ctrl+O shell)
+// started via tea.ExecProcess.
 type execDoneMsg struct{ err error }
+
+// shellOutputMsg carries the combined output of a command line command run
+// inside the active panel directory; it is shown in a modal that closes on
+// any key press.
+type shellOutputMsg struct {
+	output string
+	err    error
+}
+
+// runShellOutput runs the command string through the user's shell inside dir
+// and reports its combined output as a shellOutputMsg.
+func runShellOutput(dir, line string) tea.Cmd {
+	return func() tea.Msg {
+		out, err := term.Command(dir, line).CombinedOutput()
+		return shellOutputMsg{output: string(out), err: err}
+	}
+}
 
 // NewModel creates the application model with both panels starting in dir.
 func NewModel(dir string) *Model {
 	m := &Model{width: 120, height: 30, cmdline: term.NewCommandLine()}
 	m.cmdline.SetWidth(m.width - 2)
+	// Keep the command line focused from the start so its cursor blinks and
+	// printable keys land in it (Init re-issues the focus command for the
+	// running program).
+	m.cmdline.Focus()
 	for i := range m.panels {
 		p := &panel{
 			fs:       fs.NewOSFileSystem(),
@@ -314,8 +334,12 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	}
-	if m.cmdlineActive {
-		return m.updateCommandLine(msg)
+	if done, ok := msg.(shellOutputMsg); ok {
+		m.modal = &modalState{kind: modalOutput, title: "Command output", prompt: done.output}
+		if done.err != nil {
+			m.status = done.err.Error()
+		}
+		return m, nil
 	}
 	if m.modal != nil {
 		return m.updateModal(msg)
@@ -340,12 +364,26 @@ func (m *Model) handleKey(keyMsg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "down", "j":
 		p.moveCursor(1)
 	case "enter":
+		// A non-empty command line runs the shell command in the active
+		// panel directory; an empty line opens the entry under the cursor.
+		if line := strings.TrimSpace(m.cmdline.Value()); line != "" {
+			m.cmdline.Record(line)
+			m.cmdline.Clear()
+			return m, runShellOutput(p.dir, line)
+		}
 		if err := p.enter(); err != nil {
 			m.status = err.Error()
 		} else {
 			m.status = ""
 		}
 	case "backspace":
+		// Backspace edits the command line when it is not empty, otherwise
+		// it goes up one level like in NC.
+		if m.cmdline.Value() != "" {
+			updated, cmd := m.cmdline.Update(keyMsg)
+			m.cmdline = updated
+			return m, cmd
+		}
 		if err := p.goUp(); err != nil {
 			m.status = err.Error()
 		} else {
@@ -362,6 +400,7 @@ func (m *Model) handleKey(keyMsg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 	case "esc":
 		p.selected = map[string]bool{}
+		m.cmdline.Clear()
 	case "f1":
 		m.openHelpModal()
 	case "f2":
@@ -384,10 +423,6 @@ func (m *Model) handleKey(keyMsg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.openMkdirModal()
 	case "f8":
 		m.openDeleteModal()
-	case "ctrl+a":
-		m.cmdlineActive = true
-		m.cmdline.SetPrompt(p.currentDir() + "$ ")
-		return m, m.cmdline.Focus()
 	case "ctrl+o":
 		// The shell always starts in the panel's real OS directory; inside an
 		// archive p.dir still points at the directory containing the archive.
@@ -399,38 +434,10 @@ func (m *Model) handleKey(keyMsg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.quitting = true
 		return m, tea.Quit
 	}
-	return m, nil
-}
-
-// updateCommandLine routes keys to the bottom command line while it is
-// active: Enter executes the command in the active panel directory, Esc
-// cancels, everything else edits the input.
-func (m *Model) updateCommandLine(msg tea.Msg) (tea.Model, tea.Cmd) {
-	kp, ok := msg.(tea.KeyPressMsg)
-	if !ok {
-		return m, nil
-	}
-	switch kp.Keystroke() {
-	case "enter":
-		line := strings.TrimSpace(m.cmdline.Value())
-		m.cmdlineActive = false
-		m.cmdline.Blur()
-		m.cmdline.Record(line)
-		m.cmdline.Clear()
-		if line == "" {
-			return m, nil
-		}
-		cmd := term.Command(m.activePanel().dir, line)
-		return m, tea.ExecProcess(cmd, func(err error) tea.Msg {
-			return execDoneMsg{err: err}
-		})
-	case "esc":
-		m.cmdlineActive = false
-		m.cmdline.Blur()
-		m.cmdline.Clear()
-		return m, nil
-	}
-	updated, cmd := m.cmdline.Update(msg)
+	// Any other printable key types into the always-visible command line;
+	// navigation keys (arrows, Tab, F1-F10) and bound actions never reach
+	// the input because they are handled above.
+	updated, cmd := m.cmdline.Update(keyMsg)
 	m.cmdline = updated
 	return m, cmd
 }
@@ -537,6 +544,10 @@ func (m *Model) updateModal(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "esc", "f2":
 			m.modal = nil
 		}
+		return m, nil
+	case modalOutput:
+		// The command output window closes on any key press.
+		m.modal = nil
 		return m, nil
 	}
 	return m, nil

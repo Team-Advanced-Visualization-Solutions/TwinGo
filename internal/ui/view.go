@@ -32,6 +32,8 @@ var (
 	errorStyle        = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(pal.ErrorColor))
 	fnKeySty          = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.FnKeyFg)).Background(lipgloss.Color(pal.FnKeyBg))
 	fnLabelSty        = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.FnLabelFg)).Background(lipgloss.Color(pal.FnLabelBg))
+	cmdBarSty         = lipgloss.NewStyle().Background(lipgloss.Color(pal.FnKeyBg))
+	promptSty         = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.FileColor))
 	modalStyle        = lipgloss.NewStyle().
 				Border(lipgloss.DoubleBorder()).
 				BorderForeground(lipgloss.Color(pal.BorderActive)).
@@ -50,8 +52,9 @@ var fnKeys = []fnKey{
 	{"10", "Quit"},
 }
 
-// Init implements tea.Model.
-func (m *Model) Init() tea.Cmd { return nil }
+// Init implements tea.Model. The command line stays focused for the whole
+// session so its cursor keeps blinking while the user types.
+func (m *Model) Init() tea.Cmd { return m.cmdline.Focus() }
 
 // panelWidth returns the outer width of one panel in terminal columns,
 // including the two double-border columns. The minimum keeps both panels
@@ -66,12 +69,13 @@ func (m *Model) panelWidth() int {
 
 // listHeight returns the number of file rows visible per panel. The panel
 // frame adds four extra lines (top border, separator, summary line, bottom
-// border); the main screen adds the status line, the function-key bar and
-// the command line.
+// border), so the two panels together occupy exactly m.height - 2 lines.
+// The remaining two lines are the command line and the function-key bar:
+// panels (H-2) + command line (1) + F-key bar (1) = H, never more.
 func (m *Model) listHeight() int {
-	h := m.height - 7
-	if h < 3 {
-		h = 3
+	h := m.height - 6
+	if h < 1 {
+		h = 1
 	}
 	return h
 }
@@ -99,12 +103,7 @@ func (m *Model) renderMain() string {
 	right := m.renderPanel(m.panels[1], w)
 
 	body := lipgloss.JoinHorizontal(lipgloss.Top, left, right)
-
-	statusLine := statusStyle.Render(m.status)
-	if m.status != "" {
-		statusLine = errorStyle.Render(m.status)
-	}
-	return m.fitScreen(fmt.Sprintf("%s\n%s\n%s\n%s", body, statusLine, renderHelpBar(), m.renderCommandLine()))
+	return m.fitScreen(strings.Join([]string{body, m.renderCommandLine(), renderHelpBar()}, "\n"))
 }
 
 // renderHelpBar draws the bottom function-key bar: numbers in grey on black,
@@ -117,13 +116,27 @@ func renderHelpBar() string {
 	return strings.Join(parts, " ")
 }
 
-// renderCommandLine draws the bottom command line: the input when active
-// (Ctrl+A), otherwise the current path prompt like in mc.
+// renderCommandLine draws the always-visible command line directly under the
+// panels on a black background: the current path prompt of the active panel
+// in light grey, then the input field with its blinking cursor. Any status
+// message is appended after the input in red.
 func (m *Model) renderCommandLine() string {
-	if m.cmdlineActive {
-		return m.cmdline.View()
+	m.cmdline.SetPrompt("")
+	prompt := promptSty.Render(m.activePanel().currentDir() + ">")
+	inputW := m.width - lipgloss.Width(prompt) - 2
+	if inputW < 4 {
+		inputW = 4
 	}
-	return statusStyle.Render(m.activePanel().currentDir() + "$")
+	m.cmdline.SetWidth(inputW)
+
+	line := prompt + " " + m.cmdline.View()
+	if m.status != "" {
+		avail := m.width - lipgloss.Width(line) - 1
+		if avail > 0 {
+			line += " " + errorStyle.Render(truncate(m.status, avail))
+		}
+	}
+	return cmdBarSty.Render(padDisplay(line, max(m.width, 1)))
 }
 
 // renderPanel draws one panel: double border with the path title embedded in
@@ -332,6 +345,9 @@ func (m *Model) renderModal() string {
 		inner = fmt.Sprintf("%s\n%s\n(y/n)", titleStyle.Render(mod.title), mod.prompt)
 	case modalHelp:
 		inner = fmt.Sprintf("%s\n\n%s", titleStyle.Render(mod.title), mod.helpBody)
+	case modalOutput:
+		body := fitOutput(mod.prompt, m.width-6, max(m.height-6, 3))
+		inner = fmt.Sprintf("%s\n\n%s\n\n(press any key)", titleStyle.Render(mod.title), body)
 	case modalMenu:
 		inner = fmt.Sprintf("%s\n%s", titleStyle.Render(mod.title), renderMenuItems(mod))
 	case modalNone:
@@ -355,6 +371,22 @@ func (m *Model) fitScreen(content string) string {
 		lines[i] = clipLine(lines[i], m.width)
 	}
 	return lipgloss.Place(m.width, m.height, lipgloss.Left, lipgloss.Top, strings.Join(lines, "\n"))
+}
+
+// fitOutput clips command output to w columns and h lines so the modal
+// never exceeds the screen.
+func fitOutput(text string, w, h int) string {
+	if w < 4 {
+		w = 4
+	}
+	lines := strings.Split(text, "\n")
+	if len(lines) > h {
+		lines = append(lines[:h], "[…]")
+	}
+	for i := range lines {
+		lines[i] = clipLine(lines[i], w)
+	}
+	return strings.Join(lines, "\n")
 }
 
 // clipLine cuts s to at most width display columns.

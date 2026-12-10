@@ -5,19 +5,19 @@ import "testing"
 func TestDefaultPaletteUsesNortonCommanderColors(t *testing.T) {
 	p := DefaultPalette()
 	checks := map[string]string{
-		"Background":    "#0000AA",
-		"BorderActive":  "#55FFFF",
-		"BorderIdle":    "#AAAAAA",
-		"DirColor":      "#FFFFFF",
-		"FileColor":     "#AAAAAA",
-		"ExeColor":      "#55FF55",
-		"ArchiveColor":  "#FF55FF",
-		"SelectedText":  "#FFFF55",
-		"CursorBg":      "#00AAAA",
-		"CursorText":    "#000000",
-		"TitleActiveBg": "#00AAAA",
-		"FnKeyBg":       "#000000",
-		"FnLabelBg":     "#00AAAA",
+		"Background":    "4",
+		"BorderActive":  "14",
+		"BorderIdle":    "7",
+		"DirColor":      "15",
+		"FileColor":     "7",
+		"ExeColor":      "10",
+		"ArchiveColor":  "13",
+		"SelectedText":  "11",
+		"CursorBg":      "6",
+		"CursorText":    "0",
+		"TitleActiveBg": "6",
+		"FnKeyBg":       "0",
+		"FnLabelBg":     "6",
 	}
 	for name, want := range checks {
 		got := map[string]string{

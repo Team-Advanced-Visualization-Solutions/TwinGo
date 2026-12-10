@@ -25,6 +25,7 @@ const (
 	modalViewer
 	modalHelp
 	modalMenu
+	modalOutput
 )
 
 // menuEntry is one selectable item of the F2 menu.
@@ -383,9 +384,13 @@ Files
   F3 view   F4 edit   F5 copy   F6 rename/move
   F7 mkdir  F8 delete Shift+F4 external editor (in editor)
 
+Command line
+  Printable keys type into the bottom command line;
+  Enter runs it in the active panel directory, any key closes output.
+
 Other
-  / filter   Ctrl+H hidden files   Ctrl+A command line
-  Ctrl+O shell                   F10/ Ctrl+C quit`
+  / filter   Ctrl+H hidden files   Ctrl+O shell
+  F10/ Ctrl+C quit`
 
 // openHelpModal opens the F1 help window.
 func (m *Model) openHelpModal() {

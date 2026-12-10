@@ -2,48 +2,51 @@
 // Commander color palette used by the UI layer.
 package config
 
-// Palette is the Norton Commander color scheme expressed as lipgloss colors.
+// Palette is the Norton Commander color scheme. Colors are standard ANSI
+// indices (not hex) so the scheme renders identically in every terminal,
+// including over SSH where truecolor may be unavailable.
 type Palette struct {
-	Background    string // deep blue panel / window background (#0000AA)
-	BorderActive  string // light cyan borders of the active panel and modals (#55FFFF)
-	BorderIdle    string // muted grey-blue borders of the inactive panel (#AAAAAA)
-	DirColor      string // bright white, bold directories (#FFFFFF)
-	FileColor     string // light grey regular files (#AAAAAA)
-	ExeColor      string // bright green executables (#55FF55)
-	ArchiveColor  string // bright magenta archives (#FF55FF)
-	SelectedText  string // bright yellow selected entries (#FFFF55)
-	SelectedBg    string // blue background under selected entries (#0000AA)
-	CursorBg      string // cyan cursor row background (#00AAAA)
-	CursorText    string // black cursor row text (#000000)
-	TitleActiveBg string // cyan background of the active panel title (#00AAAA)
-	TitleActiveFg string // black active panel title text (#000000)
-	FnKeyFg       string // white/grey function-key numbers (#AAAAAA)
-	FnKeyBg       string // black background under numbers (#000000)
-	FnLabelFg     string // black function-key labels (#000000)
-	FnLabelBg     string // cyan background under labels (#00AAAA)
-	ErrorColor    string // bright red status errors (#FF5555)
+	Background    string // blue panel / window background (ANSI 4)
+	BorderActive  string // bright cyan borders of the active panel and modals (ANSI 14)
+	BorderIdle    string // light grey borders of the inactive panel (ANSI 7)
+	DirColor      string // bright white, bold directories (ANSI 15)
+	FileColor     string // light grey regular files (ANSI 7)
+	ExeColor      string // bright green executables (ANSI 10)
+	ArchiveColor  string // bright magenta archives (ANSI 13)
+	SelectedText  string // bright yellow selected entries (ANSI 11)
+	SelectedBg    string // blue background under selected entries (ANSI 4)
+	CursorBg      string // cyan cursor row background (ANSI 6)
+	CursorText    string // black cursor row text (ANSI 0)
+	TitleActiveBg string // cyan background of the active panel title (ANSI 6)
+	TitleActiveFg string // black active panel title text (ANSI 0)
+	FnKeyFg       string // light grey function-key numbers (ANSI 7)
+	FnKeyBg       string // black background under numbers (ANSI 0)
+	FnLabelFg     string // black function-key labels (ANSI 0)
+	FnLabelBg     string // cyan background under labels (ANSI 6)
+	ErrorColor    string // bright red status errors (ANSI 9)
 }
 
-// DefaultPalette returns the classic Norton Commander palette.
+// DefaultPalette returns the classic Norton Commander palette using
+// standard ANSI color indices.
 func DefaultPalette() Palette {
 	return Palette{
-		Background:    "#0000AA",
-		BorderActive:  "#55FFFF",
-		BorderIdle:    "#AAAAAA",
-		DirColor:      "#FFFFFF",
-		FileColor:     "#AAAAAA",
-		ExeColor:      "#55FF55",
-		ArchiveColor:  "#FF55FF",
-		SelectedText:  "#FFFF55",
-		SelectedBg:    "#0000AA",
-		CursorBg:      "#00AAAA",
-		CursorText:    "#000000",
-		TitleActiveBg: "#00AAAA",
-		TitleActiveFg: "#000000",
-		FnKeyFg:       "#AAAAAA",
-		FnKeyBg:       "#000000",
-		FnLabelFg:     "#000000",
-		FnLabelBg:     "#00AAAA",
-		ErrorColor:    "#FF5555",
+		Background:    "4",
+		BorderActive:  "14",
+		BorderIdle:    "7",
+		DirColor:      "15",
+		FileColor:     "7",
+		ExeColor:      "10",
+		ArchiveColor:  "13",
+		SelectedText:  "11",
+		SelectedBg:    "4",
+		CursorBg:      "6",
+		CursorText:    "0",
+		TitleActiveBg: "6",
+		TitleActiveFg: "0",
+		FnKeyFg:       "7",
+		FnKeyBg:       "0",
+		FnLabelFg:     "0",
+		FnLabelBg:     "6",
+		ErrorColor:    "9",
 	}
 }

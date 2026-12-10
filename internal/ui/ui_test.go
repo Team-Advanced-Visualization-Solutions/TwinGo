@@ -304,57 +304,81 @@ func TestF4RejectsInsideArchive(t *testing.T) {
 	}
 }
 
-func TestCommandLineActivateAndExecute(t *testing.T) {
+func TestPrintableKeysTypeIntoCommandLine(t *testing.T) {
 	root := makeTree(t)
 	m := NewModel(root)
-	send(m, tea.KeyPressMsg{Code: 'a', Mod: tea.ModCtrl})
-	if !m.cmdlineActive {
-		t.Fatalf("Ctrl+A must activate the command line")
+	// Printable keys typed on the main screen go into the command line
+	// without any activation key, while the panel cursor stays put.
+	for _, r := range "ls -la" {
+		send(m, key(string(r)))
 	}
-	// Type "ls" into the command line.
-	for _, r := range "ls" {
+	if m.cmdline.Value() != "ls -la" {
+		t.Fatalf("printable keys must type into the command line, got %q", m.cmdline.Value())
+	}
+	if r, ok := m.activePanel().currentRow(); !ok || !r.isUp {
+		t.Fatal("typing must not move the panel cursor")
+	}
+}
+
+func TestCommandLineEnterExecutesAndClosesOutput(t *testing.T) {
+	root := makeTree(t)
+	m := NewModel(root)
+	for _, r := range "echo hi" {
 		send(m, key(string(r)))
 	}
 	updated, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = updated.(*Model)
-	if m.cmdlineActive {
-		t.Fatalf("Enter must deactivate the command line")
-	}
 	if cmd == nil {
-		t.Fatalf("Enter must produce an ExecProcess command")
+		t.Fatal("Enter with a non-empty command line must run the command")
 	}
 	if len(m.cmdline.Value()) != 0 {
-		t.Fatalf("command line must be cleared after execute")
+		t.Fatal("command line must be cleared after execute")
+	}
+	if m.activePanel().dir != root {
+		t.Fatal("executing a command must not navigate the panel")
+	}
+	// The command output arrives as shellOutputMsg and opens a modal.
+	msg := cmd()
+	send(m, msg)
+	if m.modal == nil || m.modal.kind != modalOutput {
+		t.Fatalf("command output must open an output modal, got %+v", m.modal)
+	}
+	if !strings.Contains(m.View().Content, "hi") {
+		t.Fatalf("output modal must show the command output, got %q", m.View().Content)
+	}
+	// Any key press closes it.
+	send(m, specialKey(tea.KeyEscape))
+	if m.modal != nil {
+		t.Fatal("any key must close the output modal")
 	}
 }
 
-func TestCommandLineEscCancels(t *testing.T) {
+func TestCommandLineEscClearsInput(t *testing.T) {
 	root := makeTree(t)
 	m := NewModel(root)
-	send(m, tea.KeyPressMsg{Code: 'a', Mod: tea.ModCtrl})
 	for _, r := range "rm" {
 		send(m, key(string(r)))
 	}
 	send(m, specialKey(tea.KeyEscape))
-	if m.cmdlineActive {
-		t.Fatalf("Esc must deactivate the command line")
-	}
 	if m.cmdline.Value() != "" {
-		t.Fatalf("Esc must clear the command line")
+		t.Fatalf("Esc must clear the command line, got %q", m.cmdline.Value())
 	}
 }
 
-func TestCommandLineEmptyEnterDoesNothing(t *testing.T) {
+func TestCommandLineEmptyEnterNavigates(t *testing.T) {
 	root := makeTree(t)
 	m := NewModel(root)
-	send(m, tea.KeyPressMsg{Code: 'a', Mod: tea.ModCtrl})
 	updated, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = updated.(*Model)
 	if cmd != nil {
-		t.Fatalf("empty command must not produce a process command")
+		t.Fatal("empty command line must not run a process command")
 	}
-	if m.cmdlineActive {
-		t.Fatalf("Enter must deactivate even on empty input")
+	if len(m.cmdline.Value()) != 0 {
+		t.Fatal("empty command line must stay empty")
+	}
+	// Cursor starts on "..", so Enter goes up one level.
+	if m.activePanel().dir != filepath.Dir(root) {
+		t.Fatalf("Enter on an empty command line must navigate, dir = %s", m.activePanel().dir)
 	}
 }
 
@@ -370,9 +394,9 @@ func TestCtrlOShellReturnsCommand(t *testing.T) {
 func TestCommandLinePromptShowsActivePanelDir(t *testing.T) {
 	root := makeTree(t)
 	m := NewModel(root)
-	send(m, tea.KeyPressMsg{Code: 'a', Mod: tea.ModCtrl})
-	if !strings.Contains(m.View().Content, root+"$") && !strings.Contains(m.View().Content, root) {
-		t.Fatalf("active command line must show the current path, got %q", m.View().Content)
+	send(m, tea.WindowSizeMsg{Width: 100, Height: 30})
+	if !strings.Contains(m.View().Content, root+">") {
+		t.Fatalf("command line must always show the active panel path prompt, got %q", m.View().Content)
 	}
 }
 
@@ -432,8 +456,25 @@ func TestWindowSizeResizesLayout(t *testing.T) {
 		t.Fatalf("list height must grow with the terminal (was %d)", big)
 	}
 	send(m, tea.WindowSizeMsg{Width: 60, Height: 10})
-	if m.listHeight() < 3 || m.panelWidth() < 20 {
+	if m.listHeight() < 1 || m.panelWidth() < 12 {
 		t.Fatalf("layout must clamp to minimal sizes on a small terminal")
+	}
+}
+
+func TestPanelsAndBottomLinesFitExactHeight(t *testing.T) {
+	root := makeTree(t)
+	m := NewModel(root)
+	send(m, tea.WindowSizeMsg{Width: 100, Height: 30})
+	// Panels occupy exactly H-2 lines; command line and F-bar take the rest.
+	if got := m.listHeight() + 4; got != 30-2 {
+		t.Fatalf("panels must occupy H-2 lines, got %d", got)
+	}
+	content := m.View().Content
+	if !strings.Contains(content, ">") {
+		t.Fatal("command line must be visible between panels and F-key bar")
+	}
+	if !strings.Contains(content, "Help") || !strings.Contains(content, "Quit") {
+		t.Fatal("F-key bar must be the bottom line")
 	}
 }
 
