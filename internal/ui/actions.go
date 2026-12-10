@@ -101,9 +101,10 @@ func (m *Model) openViewer() error {
 		return nil
 	}
 	target := r.entry.Name
-	var content string
+	var content, fullPath string
 	if p.isArchive() {
 		vpath := joinVirtual(p.innerDir, target)
+		fullPath = p.archivePath + "#" + vpath
 		rc, err := p.fs.Open(vpath)
 		if err != nil {
 			return err
@@ -114,7 +115,8 @@ func (m *Model) openViewer() error {
 			return err
 		}
 	} else {
-		f, err := p.fs.Open(filepath.Join(p.dir, target))
+		fullPath = filepath.Join(p.dir, target)
+		f, err := p.fs.Open(fullPath)
 		if err != nil {
 			return err
 		}
@@ -130,7 +132,7 @@ func (m *Model) openViewer() error {
 	vp.SetContent(content)
 	m.modal = &modalState{
 		kind:     modalViewer,
-		title:    "View: " + target,
+		title:    "View: " + fullPath,
 		viewport: vp,
 	}
 	return nil

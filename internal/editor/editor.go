@@ -55,7 +55,8 @@ func New(path, content string, save func(string) error) Model {
 	ta := textarea.New()
 	ta.SetValue(content)
 	ta.ShowLineNumbers = true
-	ta.Focus() // accept input from the moment the editor is opened
+	ta.Prompt = "" // drop the default ┃ gutter; keep only line numbers
+	ta.Focus()     // accept input from the moment the editor is opened
 
 	m := Model{
 		path:     path,
@@ -290,19 +291,18 @@ func (m *Model) reloadAfterExternal() {
 }
 
 // resize adapts the textarea to the current terminal size. The green title
-// line, the status bar line and the function-key bar line consume three rows;
-// there are no frame walls, so the buffer spans the full width.
+// line and the function-key bar line consume two rows; there are no frame
+// walls, so the buffer spans the full width.
 func (m *Model) resize() {
 	w := max(m.width, 20)
-	h := max(m.height-3, 3)
+	h := max(m.height-2, 3)
 	m.ta.SetWidth(w)
 	m.ta.SetHeight(h)
 	m.ta.MaxHeight = 0 // unlimited buffer height
 }
 
-// statusBar renders the bottom status line: encoding, cursor position, dirty
-// marker and the last status message. The file name lives in the green title
-// line at the top of the screen.
+// statusBar renders the status fragment appended to the green title line:
+// encoding, cursor position, dirty marker and the last status message.
 func (m Model) statusBar() string {
 	dirty := ""
 	if m.Dirty() {
@@ -385,11 +385,13 @@ func (m Model) View() tea.View {
 		extra = lipgloss.NewStyle().Bold(true).Render(
 			"Unsaved changes. Exit without saving? (y/n)")
 	default:
-		extra = m.statusBar() + "\n" + m.keysBar()
+		extra = m.keysBar()
 	}
 
 	// Enforce exact terminal bounds so the screen never exceeds the terminal.
-	lines := []string{titleSty.Render(padToWidth(" "+name, w))}
+	// The title line carries the file name plus the status fragment.
+	title := " " + name + " | " + m.statusBar()
+	lines := []string{titleSty.Render(padToWidth(title, w))}
 	lines = append(lines, strings.Split(body, "\n")...)
 	lines = append(lines, strings.Split(extra, "\n")...)
 	if maxLines := max(m.height, 1); len(lines) > maxLines {

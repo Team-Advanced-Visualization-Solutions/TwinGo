@@ -755,8 +755,8 @@ func TestViewerModalTitleLine(t *testing.T) {
 	}
 	content := m.View().Content
 	first := plain(strings.Split(content, "\n")[0])
-	if !strings.Contains(first, "View: a.txt") {
-		t.Fatalf("viewer title line must name the file, got %q", first)
+	if !strings.Contains(first, "View: ") || !strings.HasSuffix(strings.TrimSpace(first), "a.txt") {
+		t.Fatalf("viewer title line must carry the full file path, got %q", first)
 	}
 	for _, ch := range []string{"╭", "╮", "╰", "╯"} {
 		if strings.Contains(content, ch) {

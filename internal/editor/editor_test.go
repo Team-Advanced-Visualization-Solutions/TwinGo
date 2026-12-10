@@ -205,6 +205,23 @@ func TestShiftF4WithoutEditorEnv(t *testing.T) {
 	}
 }
 
+// TestTitleCarriesStatusNoGutter guards the frameless editor layout: the
+// status fragment lives in the green title line after the file name, and the
+// textarea prompt gutter (┃) is gone — only line numbers remain.
+func TestTitleCarriesStatusNoGutter(t *testing.T) {
+	em := New("file.txt", "hello\nworld", nil)
+	em.SetSize(100, 30)
+	content := em.View().Content
+	first := strings.Split(content, "\n")[0]
+	// SetValue places the cursor at the end of the buffer (line 2, col 6).
+	if !strings.Contains(first, "file.txt") || !strings.Contains(first, "Ln 2, Col 6") {
+		t.Fatalf("title line must carry the file name and cursor status, got %q", first)
+	}
+	if strings.Contains(content, "┃") {
+		t.Fatal("textarea prompt gutter must be removed, got ┃ in the rendered screen")
+	}
+}
+
 func TestViewRendersAltScreen(t *testing.T) {
 	m := newTestModel(t, "some text", nil)
 	v := m.View()
