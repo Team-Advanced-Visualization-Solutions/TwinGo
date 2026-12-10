@@ -21,18 +21,18 @@ var (
 	mdItalicSty = lipgloss.NewStyle().Italic(true)
 	mdStrikeSty = lipgloss.NewStyle().Strikethrough(true)
 	mdLinkSty   = lipgloss.NewStyle().Foreground(lipgloss.Color("12"))
-	mdURLSty   = lipgloss.NewStyle().Foreground(lipgloss.Color("8"))
-	mdHRSty    = lipgloss.NewStyle().Foreground(lipgloss.Color("8"))
+	mdURLSty    = lipgloss.NewStyle().Foreground(lipgloss.Color("8"))
+	mdHRSty     = lipgloss.NewStyle().Foreground(lipgloss.Color("8"))
 )
 
 var (
-	reImage  = regexp.MustCompile(`!\[([^\]]*)\]\(([^)]*)\)`)
-	reLink   = regexp.MustCompile(`\[([^\]]*)\]\(([^)]*)\)`)
-	reBold   = regexp.MustCompile(`\*\*([^*]+)\*\*`)
-	reBoldU  = regexp.MustCompile(`__([^_]+)__`)
-	reItalic = regexp.MustCompile(`\*([^*]+)\*`)
+	reImage   = regexp.MustCompile(`!\[([^\]]*)\]\(([^)]*)\)`)
+	reLink    = regexp.MustCompile(`\[([^\]]*)\]\(([^)]*)\)`)
+	reBold    = regexp.MustCompile(`\*\*([^*]+)\*\*`)
+	reBoldU   = regexp.MustCompile(`__([^_]+)__`)
+	reItalic  = regexp.MustCompile(`\*([^*]+)\*`)
 	reItalicU = regexp.MustCompile(`_([^_]+)_`)
-	reStrike = regexp.MustCompile(`~~([^~]+)~~`)
+	reStrike  = regexp.MustCompile(`~~([^~]+)~~`)
 	reHeading = regexp.MustCompile(`^(#{1,6})\s+(.*)$`)
 	reBullet  = regexp.MustCompile(`^(\s*)([-*+])\s+(.*)$`)
 	reOrdered = regexp.MustCompile(`^(\s*)(\d+)([.)])\s+(.*)$`)
@@ -101,7 +101,7 @@ func renderMarkdownLine(line string, width int) string {
 		return mdHRSty.Render(strings.Repeat("─", w))
 	}
 	if after, ok := strings.CutPrefix(strings.TrimSpace(line), ">"); ok {
-		return mdQuoteSty.Render("▏ "+renderInline(strings.TrimSpace(after)))
+		return mdQuoteSty.Render("▏ " + renderInline(strings.TrimSpace(after)))
 	}
 	if m := reBullet.FindStringSubmatch(line); m != nil {
 		return m[1] + "• " + renderInline(m[3])
@@ -137,7 +137,7 @@ func styleEmphasis(s string) string {
 		if alt == "" {
 			alt = m[2]
 		}
-		return mdURLSty.Render("[img: "+alt+"]")
+		return mdURLSty.Render("[img: " + alt + "]")
 	})
 	s = reLink.ReplaceAllStringFunc(s, func(match string) string {
 		m := reLink.FindStringSubmatch(match)

@@ -150,12 +150,12 @@ func (m *Model) openViewer() error {
 		vp.SoftWrap = true
 	}
 	m.modal = &modalState{
-		kind:        modalViewer,
-		title:       fmt.Sprintf("%s: %s", m.tr.TitleView, fullPath),
-		viewport:    vp,
-		rawContent:  content,
-		isMarkdown:  isMd,
-		mdMode:      isMd,
+		kind:       modalViewer,
+		title:      fmt.Sprintf("%s: %s", m.tr.TitleView, fullPath),
+		viewport:   vp,
+		rawContent: content,
+		isMarkdown: isMd,
+		mdMode:     isMd,
 	}
 	m.modal.applyViewerContent()
 	return nil
