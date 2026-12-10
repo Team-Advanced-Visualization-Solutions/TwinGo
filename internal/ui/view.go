@@ -497,29 +497,21 @@ func clipLine(s string, width int) string {
 	return clipANSI(s, width)
 }
 
-// renderViewer draws the F3 viewer full-screen: a single-line frame with the
-// file name embedded in the top edge, the viewport filling the middle and the
-// function-key bar below the frame, as in Norton Commander's view window.
+// renderViewer draws the F3 viewer full-screen without a frame: a green title
+// line with the file name on top, the viewport on the blue background and the
+// function-key bar at the bottom.
 func (m *Model) renderViewer(mod *modalState) string {
-	frameSty := lipgloss.NewStyle().
-		Foreground(lipgloss.Color(pal.BorderActive)).
-		Background(lipgloss.Color(pal.Background))
+	bgSty := lipgloss.NewStyle().Background(lipgloss.Color(pal.Background))
+	titleSty := lipgloss.NewStyle().
+		Foreground(lipgloss.Color(pal.FnLabelFg)).
+		Background(lipgloss.Color(pal.FnLabelBg))
 	w := max(m.width, 20)
-	innerW := w - 2
 
-	title := " " + mod.title + " "
-	fill := innerW - 2 - lipgloss.Width(title)
-	if fill < 0 {
-		title = clipLine(title, innerW-2)
-		fill = 0
-	}
-
-	lines := []string{frameSty.Render("╭" + strings.Repeat("─", 2) + title + strings.Repeat("─", fill) + "╮")}
+	lines := []string{titleSty.Render(padDisplay(clipLine(" "+mod.title, w), w))}
 	for _, line := range strings.Split(mod.viewport.View(), "\n") {
-		lines = append(lines, frameSty.Render("║"+padDisplay(line, innerW)+"║"))
+		lines = append(lines, bgSty.Render(padDisplay(line, w)))
 	}
-	lines = append(lines, frameSty.Render("╰"+strings.Repeat("─", innerW)+"╯"))
-	lines = append(lines, fnBar(w, viewerKeys))
+	lines = append(lines, bgSty.Render(padDisplay(fnBar(w, viewerKeys), w)))
 	return m.fitScreen(strings.Join(lines, "\n"))
 }
 

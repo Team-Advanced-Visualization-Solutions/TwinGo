@@ -73,14 +73,14 @@ func (mod *modalState) resize(width, height int) {
 }
 
 // resizeFullscreen adapts the full-screen viewer to terminal dimensions: the
-// frame consumes two side columns, one top border line, the function-key bar
-// line and the bottom border line.
+// title line and the function-key bar line consume two rows; there are no
+// frame walls, so the viewport spans the full width.
 func (mod *modalState) resizeFullscreen(width, height int) {
 	if mod.kind != modalViewer {
 		return
 	}
-	mod.viewport.SetWidth(max(width-2, 10))
-	mod.viewport.SetHeight(max(height-3, 3))
+	mod.viewport.SetWidth(max(width, 10))
+	mod.viewport.SetHeight(max(height-2, 3))
 }
 
 // openFilterModal opens the real-time filter dialog.
@@ -124,9 +124,9 @@ func (m *Model) openViewer() error {
 			return err
 		}
 	}
-	// The viewer is full-screen: the frame consumes two side columns and the
-	// top/bottom borders plus the key bar consume three lines.
-	vp := viewport.New(viewport.WithWidth(max(m.width-2, 10)), viewport.WithHeight(max(m.height-3, 3)))
+	// The viewer is full-screen without a frame: the title line and the key
+	// bar consume two lines.
+	vp := viewport.New(viewport.WithWidth(max(m.width, 10)), viewport.WithHeight(max(m.height-2, 3)))
 	vp.SetContent(content)
 	m.modal = &modalState{
 		kind:     modalViewer,

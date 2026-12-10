@@ -744,7 +744,7 @@ func TestMainScreenHeightIsExact(t *testing.T) {
 	}
 }
 
-func TestViewerModalHasSingleBorder(t *testing.T) {
+func TestViewerModalTitleLine(t *testing.T) {
 	root := makeTree(t)
 	m := NewModel(root)
 	send(m, tea.WindowSizeMsg{Width: 100, Height: 30})
@@ -754,11 +754,14 @@ func TestViewerModalHasSingleBorder(t *testing.T) {
 		t.Fatalf("F3 must open the viewer")
 	}
 	content := m.View().Content
-	if !strings.Contains(content, "╭") || !strings.Contains(content, "╰") {
-		t.Fatalf("viewer modal must have a single-line border, got %q", content)
+	first := plain(strings.Split(content, "\n")[0])
+	if !strings.Contains(first, "View: a.txt") {
+		t.Fatalf("viewer title line must name the file, got %q", first)
 	}
-	if !strings.Contains(content, "View: a.txt") {
-		t.Fatalf("viewer title must name the file")
+	for _, ch := range []string{"╭", "╮", "╰", "╯"} {
+		if strings.Contains(content, ch) {
+			t.Fatalf("viewer must be frameless, found %q in the rendered screen", ch)
+		}
 	}
 }
 
@@ -1134,22 +1137,20 @@ func TestViewerFullScreen(t *testing.T) {
 			t.Fatalf("line %d must span the full width, got %d", i, lipgloss.Width(line))
 		}
 	}
-	top := plain(lines[0])
-	if !strings.HasPrefix(top, "╭") || !strings.HasSuffix(top, "╮") {
-		t.Fatalf("viewer top edge must be a single-line border, got %q", top)
-	}
-	if !strings.Contains(lines[0], "a.txt") {
-		t.Fatalf("viewer title must name the file, got %q", lines[0])
-	}
-	bottom := plain(lines[len(lines)-2])
-	if !strings.HasPrefix(bottom, "╰") || !strings.HasSuffix(bottom, "╯") {
-		t.Fatalf("viewer bottom edge must be a single-line border, got %q", bottom)
-	}
-	last := lines[len(lines)-1]
-	if !strings.HasPrefix(last, " ") {
-		t.Fatalf("key bar must sit below the frame with a one-space indent, got %q", plain(last))
-	}
 	joined := strings.Join(lines, "\n")
+	top := plain(lines[0])
+	if !strings.HasPrefix(top, " ") || !strings.Contains(top, "a.txt") {
+		t.Fatalf("viewer title line must carry the file name with a one-space indent, got %q", top)
+	}
+	for _, ch := range []string{"╭", "╮", "╰", "╯"} {
+		if strings.Contains(joined, ch) {
+			t.Fatalf("viewer must be frameless, found %q in the rendered screen", ch)
+		}
+	}
+	last := plain(lines[len(lines)-1])
+	if !strings.HasPrefix(last, " ") {
+		t.Fatalf("key bar must sit below with a one-space indent, got %q", last)
+	}
 	if !strings.Contains(joined, "Esc") || !strings.Contains(joined, "close") {
 		t.Fatal("viewer key bar must mention Esc/close")
 	}

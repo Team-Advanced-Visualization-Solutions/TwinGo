@@ -289,38 +289,31 @@ func (m *Model) reloadAfterExternal() {
 	m.status = "Reloaded after external editor"
 }
 
-// resize adapts the textarea to the current terminal size. The double-line
-// frame consumes two columns on the sides, one top border line, the status
-// bar line, the function-key bar line and the bottom border line.
+// resize adapts the textarea to the current terminal size. The green title
+// line, the status bar line and the function-key bar line consume three rows;
+// there are no frame walls, so the buffer spans the full width.
 func (m *Model) resize() {
-	w := max(m.width-2, 20)
-	h := max(m.height-4, 3)
+	w := max(m.width, 20)
+	h := max(m.height-3, 3)
 	m.ta.SetWidth(w)
 	m.ta.SetHeight(h)
 	m.ta.MaxHeight = 0 // unlimited buffer height
 }
 
-// statusBar renders the bottom status line: file, encoding, cursor position,
-// dirty marker and the last status message.
+// statusBar renders the bottom status line: encoding, cursor position, dirty
+// marker and the last status message. The file name lives in the green title
+// line at the top of the screen.
 func (m Model) statusBar() string {
-	name := m.path
-	if name == "" {
-		name = "[no name]"
-	}
 	dirty := ""
 	if m.Dirty() {
 		dirty = " [Изменён]"
 	}
-	line := fmt.Sprintf("%s | UTF-8 | Ln %d, Col %d%s",
-		name, m.ta.Line()+1, m.ta.Column()+1, dirty)
+	line := fmt.Sprintf("UTF-8 | Ln %d, Col %d%s",
+		m.ta.Line()+1, m.ta.Column()+1, dirty)
 	if m.status != "" {
 		line += " | " + m.status
 	}
-	pal := config.DefaultPalette()
-	return lipgloss.NewStyle().
-		Foreground(lipgloss.Color(pal.CursorText)).
-		Background(lipgloss.Color(pal.CursorBg)).
-		Render(line)
+	return line
 }
 
 // keysBar renders the bottom function-key hints in the Norton Commander
@@ -367,9 +360,22 @@ func (m Model) keysBar() string {
 	return strings.Join(parts, " ")
 }
 
-// View implements tea.Model. The editor is framed with a Norton Commander
-// style double border on the deep blue background.
+// View implements tea.Model. The editor fills the whole terminal without a
+// frame: a green title line with the file name on top, the buffer on the blue
+// background and the status/key bars at the bottom.
 func (m Model) View() tea.View {
+	pal := config.DefaultPalette()
+	bgSty := lipgloss.NewStyle().Background(lipgloss.Color(pal.Background))
+	titleSty := lipgloss.NewStyle().
+		Foreground(lipgloss.Color(pal.FnLabelFg)).
+		Background(lipgloss.Color(pal.FnLabelBg))
+
+	w := max(m.width, 1)
+	name := m.path
+	if name == "" {
+		name = "[no name]"
+	}
+
 	body := m.ta.View()
 	var extra string
 	switch m.mode {
@@ -381,36 +387,20 @@ func (m Model) View() tea.View {
 	default:
 		extra = m.statusBar() + "\n" + m.keysBar()
 	}
-	// Enforce exact terminal bounds so the frame never exceeds the screen.
-	framed := strings.Split(m.frame(body+"\n"+extra), "\n")
-	if maxLines := max(m.height, 1); len(framed) > maxLines {
-		framed = framed[:maxLines]
+
+	// Enforce exact terminal bounds so the screen never exceeds the terminal.
+	lines := []string{titleSty.Render(padToWidth(" "+name, w))}
+	lines = append(lines, strings.Split(body, "\n")...)
+	lines = append(lines, strings.Split(extra, "\n")...)
+	if maxLines := max(m.height, 1); len(lines) > maxLines {
+		lines = lines[:maxLines]
 	}
-	for i := range framed {
-		framed[i] = padToWidth(framed[i], max(m.width, 1))
+	for i := 1; i < len(lines); i++ {
+		lines[i] = bgSty.Render(padToWidth(lines[i], w))
 	}
-	v := tea.NewView(strings.Join(framed, "\n"))
+	v := tea.NewView(strings.Join(lines, "\n"))
 	v.AltScreen = true
 	return v
-}
-
-// frame wraps content in a single-line border: top edge, side walls with the
-// deep blue background and the bottom edge.
-func (m Model) frame(inner string) string {
-	pal := config.DefaultPalette()
-	frameSty := lipgloss.NewStyle().
-		Foreground(lipgloss.Color(pal.BorderActive)).
-		Background(lipgloss.Color(pal.Background))
-
-	w := max(m.width, 20)
-	innerW := w - 2
-	var sb strings.Builder
-	sb.WriteString(frameSty.Render("╭"+strings.Repeat("─", innerW)+"╮") + "\n")
-	for _, line := range strings.Split(inner, "\n") {
-		sb.WriteString(frameSty.Render("║"+padToWidth(line, innerW)+"║") + "\n")
-	}
-	sb.WriteString(frameSty.Render("╰" + strings.Repeat("─", innerW) + "╯"))
-	return sb.String()
 }
 
 // padToWidth pads or clips s to width display columns.
