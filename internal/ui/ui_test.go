@@ -493,6 +493,56 @@ func TestWindowSizeResizesOpenViewer(t *testing.T) {
 	}
 }
 
+// stripANSI removes SGR escape sequences from s, leaving plain text.
+func stripANSI(s string) string {
+	var b strings.Builder
+	for i := 0; i < len(s); {
+		if s[i] == 0x1b && i+1 < len(s) && s[i+1] == '[' {
+			j := i + 2
+			for j < len(s) && s[j] != 'm' {
+				j++
+			}
+			if j < len(s) {
+				j++ // consume the terminating 'm' of the SGR sequence
+			}
+			i = j
+			continue
+		}
+		b.WriteByte(s[i])
+		i++
+	}
+	return b.String()
+}
+
+// TestNCVisualLayout verifies the rendered Norton Commander screen
+// programmatically: exact line count, double borders, command prompt,
+// F-key bar and the blue background ANSI codes.
+func TestNCVisualLayout(t *testing.T) {
+	root := makeTree(t)
+	m := NewModel(root)
+	send(m, tea.WindowSizeMsg{Width: 100, Height: 30})
+	content := m.View().Content
+
+	// 1. Exactly 30 lines — never more, never fewer.
+	lines := strings.Split(content, "\n")
+	if len(lines) != 30 {
+		t.Fatalf("screen must be exactly 30 lines, got %d", len(lines))
+	}
+
+	// 2. Structural elements present in the plain text.
+	plain := stripANSI(content)
+	for _, s := range []string{"╔", "╚", "╟", ">", "1Help", "10Quit"} {
+		if !strings.Contains(plain, s) {
+			t.Fatalf("screen must contain %q, plain text:\n%s", s, plain)
+		}
+	}
+
+	// 3. Blue background must be painted via ANSI SGR codes, not bare text.
+	if !strings.Contains(content, "\x1b[44m") {
+		t.Fatal("rendered output must contain the blue background code \x1b[44m")
+	}
+}
+
 func TestNortonCommanderBorders(t *testing.T) {
 	root := makeTree(t)
 	m := NewModel(root)
