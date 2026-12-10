@@ -4,6 +4,8 @@ TwinGo (`twg`) is a two-panel terminal file manager written in Go, inspired by
 classic Norton Commander and Midnight Commander, built on the Charmbracelet
 stack (Bubble Tea v2, Bubbles v2, Lipgloss v2).
 
+<img width="943" height="439" alt="image" src="https://github.com/user-attachments/assets/654519da-8616-45ae-a8ad-2155b53fa809" />
+
 ## Features
 
 - **Two independent panels** with cursor, multi-select, and active-panel
