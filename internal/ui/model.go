@@ -597,6 +597,8 @@ func (m *Model) updateModal(msg tea.Msg) (tea.Model, tea.Cmd) {
 			mod.viewport.GotoTop()
 		case "end":
 			mod.viewport.GotoBottom()
+		case "w":
+			mod.viewport.SoftWrap = !mod.viewport.SoftWrap
 		case "esc", "q", "enter":
 			m.modal = nil
 		}

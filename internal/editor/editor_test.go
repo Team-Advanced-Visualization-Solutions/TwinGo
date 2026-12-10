@@ -39,39 +39,44 @@ func TestDirtyFlag(t *testing.T) {
 	if !m.Dirty() {
 		t.Fatalf("typing must mark the buffer dirty")
 	}
-	if !strings.Contains(m.View().Content, "[Modified]") {
+	if !strings.Contains(m.View().Content, "Modified") {
 		t.Fatalf("screen must show the dirty marker, got %q", m.View().Content)
 	}
 }
 
-// TestBottomBarStatus checks that the dirty marker and the saved message are
-// rendered on the bottom bar (right side) and never repeat the file name.
-func TestBottomBarStatus(t *testing.T) {
+// TestTitleStatusFragment checks that the dirty marker and the saved message
+// are rendered in the title line: the dirty marker without square brackets,
+// and the saved message never repeats the file name.
+func TestTitleStatusFragment(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "b.txt")
 	save := func(content string) error { return os.WriteFile(path, []byte(content), 0o644) }
 	m := newTestModel(t, "hello", save)
 
 	m = send(m, press('x', "x"))
-	lines := strings.Split(m.View().Content, "\n")
-	if !strings.Contains(editorPlain(lines[len(lines)-1]), "[Modified]") {
-		t.Fatalf("bottom bar must show the dirty marker, got %q", m.View().Content)
+	title := editorPlain(strings.Split(m.View().Content, "\n")[0])
+	if !strings.Contains(title, "Modified") {
+		t.Fatalf("title line must show the dirty marker, got %q", title)
 	}
-	if strings.Contains(editorPlain(lines[0]), "[Modified]") {
-		t.Fatal("title line must not show the dirty marker")
+	if strings.Contains(title, "[") {
+		t.Fatalf("dirty marker must not use square brackets, got %q", title)
 	}
 
 	m = send(m, tea.KeyPressMsg{Code: 's', Text: "s", Mod: tea.ModCtrl})
 	if m.Dirty() {
 		t.Fatal("buffer must not be dirty after save")
 	}
-	lines = strings.Split(m.View().Content, "\n")
-	last := editorPlain(lines[len(lines)-1])
-	if !strings.Contains(last, "Saved") {
-		t.Fatalf("bottom bar must show the saved message, got %q", last)
+	lines := strings.Split(m.View().Content, "\n")
+	title = editorPlain(lines[0])
+	if !strings.Contains(title, "Saved") {
+		t.Fatalf("title line must show the saved message, got %q", title)
 	}
-	if strings.Contains(last, "b.txt") {
-		t.Fatalf("saved message must not repeat the file name, got %q", last)
+	if strings.Contains(title, "b.txt") {
+		t.Fatalf("saved message must not repeat the file name, got %q", title)
+	}
+	last := editorPlain(lines[len(lines)-1])
+	if strings.Contains(last, "Modified") || strings.Contains(last, "Saved") {
+		t.Fatalf("bottom bar must not show status messages, got %q", last)
 	}
 }
 
@@ -85,7 +90,8 @@ func TestSaveCtrlS(t *testing.T) {
 	}
 	m := newTestModel(t, "hello world", save)
 
-	// Position the cursor at the end and type.
+	// The editor opens at the first position; move to the end and type.
+	m.ta.CursorEnd()
 	m = send(m, press('!', "!"))
 	m = send(m, tea.KeyPressMsg{Code: 's', Text: "s", Mod: tea.ModCtrl})
 
@@ -254,8 +260,8 @@ func TestTitleCarriesStatusNoGutter(t *testing.T) {
 	em.SetSize(100, 30)
 	content := em.View().Content
 	lines := strings.Split(content, "\n")
-	// SetValue places the cursor at the end of the buffer (line 2, col 6).
-	if !strings.Contains(lines[0], "file.txt") || !strings.Contains(lines[0], "Ln 2, Col 6") {
+	// The editor opens with the cursor at the first position (line 1, col 1).
+	if !strings.Contains(lines[0], "file.txt") || !strings.Contains(lines[0], "Ln 1, Col 1") {
 		t.Fatalf("title line must carry the file name and cursor status, got %q", lines[0])
 	}
 	if strings.Contains(content, "┃") {
@@ -273,7 +279,9 @@ func TestViewRendersAltScreen(t *testing.T) {
 	if !v.AltScreen {
 		t.Fatalf("editor must request the alt screen")
 	}
-	if !strings.Contains(v.Content, "some text") {
+	// The cursor sits on the first character, so the rendered bytes are split
+	// by the virtual cursor's escape sequences; strip them before matching.
+	if !strings.Contains(editorPlain(v.Content), "some text") {
 		t.Fatalf("view must contain the buffer content")
 	}
 }

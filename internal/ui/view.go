@@ -164,6 +164,7 @@ func viewerKeysFor(tr *i18n.Strings) []fnKey {
 		{"↑↓", tr.VkScroll},
 		{"PgUp/PgDn", tr.VkPage},
 		{"Home/End", tr.VkTopBottom},
+		{"w", tr.VkWrap},
 		{"Esc", tr.VkClose},
 	}
 }

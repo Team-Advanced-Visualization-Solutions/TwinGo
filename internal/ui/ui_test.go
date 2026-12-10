@@ -254,8 +254,10 @@ func TestF4OpensEditorAndSavesFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(data) != "aaaz" {
-		t.Fatalf("saved content = %q, want %q", string(data), "aaaz")
+	// The editor opens with the cursor at the first position, so 'z' is
+	// inserted at the beginning of the buffer.
+	if string(data) != "zaaa" {
+		t.Fatalf("saved content = %q, want %q", string(data), "zaaa")
 	}
 }
 
@@ -763,6 +765,35 @@ func TestViewerModalTitleLine(t *testing.T) {
 		if strings.Contains(content, ch) {
 			t.Fatalf("viewer must be frameless, found %q in the rendered screen", ch)
 		}
+	}
+}
+
+// TestViewerWrapToggle verifies the viewer wrap mode: "w" toggles soft
+// wrapping of long lines on and off, and the key bar hints at the toggle.
+func TestViewerWrapToggle(t *testing.T) {
+	root := makeTree(t)
+	m := NewModel(root, i18n.T(i18n.En))
+	send(m, tea.WindowSizeMsg{Width: 100, Height: 30})
+	send(m, specialKey(tea.KeyDown), specialKey(tea.KeyDown)) // a.txt
+	send(m, specialKey(tea.KeyF3))
+	if m.modal == nil || m.modal.kind != modalViewer {
+		t.Fatal("viewer modal must open on F3")
+	}
+	if m.modal.viewport.SoftWrap {
+		t.Fatal("viewer must start in normal (no wrap) mode")
+	}
+	lines := strings.Split(m.View().Content, "\n")
+	last := plain(lines[len(lines)-1])
+	if !strings.Contains(last, "wrap") {
+		t.Fatalf("key bar must hint the wrap toggle, got %q", last)
+	}
+	send(m, tea.KeyPressMsg{Code: 'w', Text: "w"})
+	if !m.modal.viewport.SoftWrap {
+		t.Fatal("w must enable wrap mode")
+	}
+	send(m, tea.KeyPressMsg{Code: 'w', Text: "w"})
+	if m.modal.viewport.SoftWrap {
+		t.Fatal("w must toggle wrap mode back off")
 	}
 }
 

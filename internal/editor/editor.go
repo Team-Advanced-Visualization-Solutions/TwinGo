@@ -76,6 +76,9 @@ func New(path, content string, save func(string) error, tr *i18n.Strings) Model 
 	}
 	ta.SetStyles(styles)
 
+	// The editor opens with the cursor at the first position, not at the end.
+	ta.MoveToBegin()
+
 	m := Model{
 		path:     path,
 		original: content,
@@ -320,20 +323,20 @@ func (m *Model) resize() {
 	m.ta.MaxHeight = 0 // unlimited buffer height
 }
 
-// statusBar renders the title fragment: encoding and cursor position. The
-// dirty marker and transient status messages live on the bottom bar.
+// statusBar renders the title fragment: encoding, cursor position and the
+// status. The dirty marker takes precedence over the last status message,
+// because once the buffer is modified a previous "saved" note is no longer
+// accurate.
 func (m Model) statusBar() string {
-	return fmt.Sprintf("UTF-8 | Ln %d, Col %d", m.ta.Line()+1, m.ta.Column()+1)
-}
-
-// statusFragment renders the bottom-bar status: the dirty marker takes
-// precedence over the last status message, because once the buffer is
-// modified a previous "saved" note is no longer accurate.
-func (m Model) statusFragment() string {
+	frag := m.status
 	if m.Dirty() {
-		return m.tr.EdDirtyMarker
+		frag = m.tr.EdDirtyMarker
 	}
-	return m.status
+	line := fmt.Sprintf("UTF-8 | Ln %d, Col %d", m.ta.Line()+1, m.ta.Column()+1)
+	if frag != "" {
+		line += " | " + frag
+	}
+	return line
 }
 
 // keysBar renders the bottom function-key hints in the Norton Commander
@@ -353,16 +356,10 @@ func (m Model) keysBar() string {
 		{"Shift+F4", m.tr.EdExternalEditor},
 		{"Esc/F10", m.tr.EdExit},
 	}
-	// The screen is frameless, so the bar spans the full terminal width, with
-	// the status fragment (dirty marker / last message) right-aligned.
-	status := m.statusFragment()
+	// The screen is frameless, so the bar spans the full terminal width.
 	w := max(m.width, 1)
-	total := w
-	if status != "" {
-		total = w - lipgloss.Width(status) - 1
-	}
 	n := len(keys)
-	avail := total - (n - 1)
+	avail := w - (n - 1)
 	var parts []string
 	if avail >= n {
 		seg := avail / n
@@ -383,17 +380,12 @@ func (m Model) keysBar() string {
 			parts = append(parts, keySty.Render(k.key)+labelSty.Render(k.label))
 		}
 	}
-	line := padToWidth(strings.Join(parts, " "), total)
-	if status != "" {
-		line += " " + status
-	}
-	return line
+	return strings.Join(parts, " ")
 }
 
 // View implements tea.Model. The editor fills the whole terminal without a
-// frame: a green title line with the file name and cursor position on top,
-// the buffer on the blue background, and the key bar with the right-aligned
-// status at the bottom.
+// frame: a green title line with the file name, cursor position and status
+// on top, the buffer on the blue background, and the key bar at the bottom.
 func (m Model) View() tea.View {
 	pal := config.DefaultPalette()
 	bgSty := lipgloss.NewStyle().Background(lipgloss.Color(pal.Background))

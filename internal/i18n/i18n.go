@@ -22,7 +22,7 @@ type Strings struct {
 	FnHelp, FnMenu, FnView, FnEdit, FnCopy, FnRenMov, FnMkdir, FnDelete, FnQuit string
 
 	// Viewer function-key bar.
-	VkScroll, VkPage, VkTopBottom, VkClose string
+	VkScroll, VkPage, VkTopBottom, VkClose, VkWrap string
 
 	// Editor function-key bar.
 	EdSave, EdSearch, EdExternalEditor, EdExit string
@@ -41,7 +41,7 @@ type Strings struct {
 	EdReloadFailed      string // "Reload failed: %v"
 	EdReloaded          string
 	EdUnsaved           string // exit confirmation prompt
-	EdDirtyMarker       string // shown on the bottom bar when the buffer is dirty
+	EdDirtyMarker       string // shown in the title line when the buffer is dirty
 
 	// Modal titles.
 	TitleHelp, TitleMenu, TitleView, TitleCopy, TitleRename, TitleMkdir, TitleDelete, TitleFilter string
@@ -81,7 +81,7 @@ var ru = &Strings{
 	FnCopy: "Копия", FnRenMov: "Перем/Переим", FnMkdir: "Каталог", FnDelete: "Удалить",
 	FnQuit: "Выход",
 
-	VkScroll: "прокрутка", VkPage: "страница", VkTopBottom: "верх/низ", VkClose: "закрыть",
+	VkScroll: "прокрутка", VkPage: "страница", VkTopBottom: "верх/низ", VkWrap: "перенос", VkClose: "закрыть",
 
 	EdSave: "Сохранить", EdSearch: "Поиск", EdExternalEditor: "Внешний редактор", EdExit: "Выход",
 
@@ -98,7 +98,7 @@ var ru = &Strings{
 	EdReloadFailed:      "Ошибка перезагрузки: %v",
 	EdReloaded:          "Перезагружено после внешнего редактора",
 	EdUnsaved:           "Несохранённые изменения. Выйти без сохранения? (y/n)",
-	EdDirtyMarker:       "[Изменён]",
+	EdDirtyMarker:       "Изменён",
 
 	TitleHelp: "Справка", TitleMenu: "Меню", TitleView: "Просмотр", TitleCopy: "Копирование",
 	TitleRename: "Переименование / перемещение", TitleMkdir: "Создание каталога",
@@ -151,7 +151,7 @@ var en = &Strings{
 	FnCopy: "Copy", FnRenMov: "RenMov", FnMkdir: "Mkdir", FnDelete: "Delete",
 	FnQuit: "Quit",
 
-	VkScroll: "scroll", VkPage: "page", VkTopBottom: "top/bottom", VkClose: "close",
+	VkScroll: "scroll", VkPage: "page", VkTopBottom: "top/bottom", VkWrap: "wrap", VkClose: "close",
 
 	EdSave: "Save", EdSearch: "Search", EdExternalEditor: "External editor", EdExit: "Exit",
 
@@ -168,7 +168,7 @@ var en = &Strings{
 	EdReloadFailed:      "Reload failed: %v",
 	EdReloaded:          "Reloaded after external editor",
 	EdUnsaved:           "Unsaved changes. Exit without saving? (y/n)",
-	EdDirtyMarker:       "[Modified]",
+	EdDirtyMarker:       "Modified",
 
 	TitleHelp: "Help", TitleMenu: "Menu", TitleView: "View", TitleCopy: "Copy",
 	TitleRename: "Rename / Move", TitleMkdir: "Create directory",
