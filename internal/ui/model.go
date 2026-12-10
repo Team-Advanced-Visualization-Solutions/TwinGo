@@ -19,7 +19,7 @@ import (
 )
 
 // Model is the root Bubble Tea model: two independent panels, modal dialogs
-// and a status line. Keyboard-only control.
+// and a status line. Keyboard and mouse control.
 type Model struct {
 	panels   [2]*panel
 	active   int
@@ -428,6 +428,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 		return m, nil
+	}
+	if mouse, ok := msg.(tea.MouseMsg); ok {
+		return m.handleMouse(mouse)
 	}
 	if m.modal != nil {
 		return m.updateModal(msg)

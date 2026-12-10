@@ -114,6 +114,9 @@ func (m *Model) View() tea.View {
 	}
 	v := tea.NewView(content)
 	v.AltScreen = true
+	// Mouse control: clicks select panel rows and menu sections, the wheel
+	// scrolls lists and the viewer. Cell motion is enough for both.
+	v.MouseMode = tea.MouseModeCellMotion
 	return v
 }
 
@@ -230,27 +233,28 @@ func (m *Model) menuItemText(it menuItem, innerW int) string {
 	return padDisplay(it.label, innerW)
 }
 
-// overlayDropdown draws the open F9 dropdown with its black drop shadow over
-// the panel lines, keeping the screen dimensions intact: the box replaces the
-// covered cells and the shadow runs two columns right and one row below it.
-func (m *Model) overlayDropdown(lines []string) []string {
+// dropdownGeometry computes the rows of the open F9 dropdown box and the
+// column it is drawn at, trimmed to fit bodyH body lines. ok is false when no
+// dropdown is open or the panel area is too small. The renderer and the mouse
+// hit-testing share it so both always agree on the box geometry.
+func (m *Model) dropdownGeometry(bodyH int) (box []string, x int, ok bool) {
 	if !m.menuOpen || m.width <= 0 || m.height <= 0 {
-		return lines
+		return nil, 0, false
 	}
 	sections := m.menuSections()
 	if m.menuSection < 0 || m.menuSection >= len(sections) {
-		return lines
+		return nil, 0, false
 	}
 	names := make([]string, len(sections))
 	for i, s := range sections {
 		names[i] = s.title
 	}
-	box := m.renderDropdown(sections[m.menuSection])
+	box = m.renderDropdown(sections[m.menuSection])
 	boxW := lipgloss.Width(box[0])
 	// Keep room for the bottom shadow row inside the panel area.
-	maxH := len(lines) - 1
+	maxH := bodyH - 1
 	if maxH < 2 {
-		return lines
+		return nil, 0, false
 	}
 	if len(box) > maxH {
 		trimmed := make([]string, 0, maxH)
@@ -263,13 +267,25 @@ func (m *Model) overlayDropdown(lines []string) []string {
 		trimmed = append(trimmed, box[len(box)-1])
 		box = trimmed
 	}
-	x := menuSectionX(names, m.menuSection)
+	x = menuSectionX(names, m.menuSection)
 	if x > m.width-boxW-2 {
 		x = m.width - boxW - 2
 	}
 	if x < 0 {
 		x = 0
 	}
+	return box, x, true
+}
+
+// overlayDropdown draws the open F9 dropdown with its black drop shadow over
+// the panel lines, keeping the screen dimensions intact: the box replaces the
+// covered cells and the shadow runs two columns right and one row below it.
+func (m *Model) overlayDropdown(lines []string) []string {
+	box, x, ok := m.dropdownGeometry(len(lines))
+	if !ok {
+		return lines
+	}
+	boxW := lipgloss.Width(box[0])
 	shadowRight := menuShadowSty.Render(strings.Repeat(" ", 2))
 	for r, row := range box {
 		y := r
