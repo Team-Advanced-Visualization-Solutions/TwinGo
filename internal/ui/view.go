@@ -25,12 +25,13 @@ var (
 	activeTitleSty   = lipgloss.NewStyle().Foreground(lipgloss.Color("0")).Background(lipgloss.Color("6"))
 	inactiveTitleSty = lipgloss.NewStyle().Foreground(lipgloss.Color("14")).Background(lipgloss.Color("4"))
 	panelBgSty       = lipgloss.NewStyle().Background(lipgloss.Color(pal.Background))
-	dirStyle         = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(pal.DirColor))
-	fileStyle        = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.FileColor))
-	exeStyle         = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(pal.ExeColor))
-	archiveStyle     = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(pal.ArchiveColor))
-	selectedStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.SelectedText)).Background(lipgloss.Color(pal.SelectedBg))
-	cursorTextSty    = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.CursorText))
+	// File-list entries are distinguished by color only, without bold.
+	dirStyle      = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.DirColor))
+	fileStyle     = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.FileColor))
+	exeStyle      = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.ExeColor))
+	archiveStyle  = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.ArchiveColor))
+	selectedStyle = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.SelectedText)).Background(lipgloss.Color(pal.SelectedBg))
+	cursorTextSty = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.CursorText))
 	// The cursor row of the inactive panel is muted: light blue text on the
 	// panel background, without the bright cyan fill of the active panel.
 	idleCursorTextSty = lipgloss.NewStyle().Foreground(lipgloss.Color("12"))
@@ -264,11 +265,13 @@ func (m *Model) renderPanelTop(p *panel, innerW int, border lipgloss.Style) stri
 // renderRow draws a single file row inside the panel borders.
 func (m *Model) renderRow(p *panel, r row, isCursor bool, innerW int, border lipgloss.Style) string {
 	content := m.renderRowContent(p, r, isCursor, innerW)
-	// Only the active panel gets the bright cyan cursor fill; the inactive
-	// panel keeps the plain panel background so the focus is unmistakable.
+	// Only the active panel gets the bright cyan cursor fill, and it covers
+	// the inner content only: the border columns keep the panel background
+	// so the cursor never overlaps the frame. The inactive panel keeps the
+	// plain panel background so the focus is unmistakable.
 	if isCursor && p.active {
-		return restoreBG(lipgloss.NewStyle().Background(lipgloss.Color(pal.CursorBg)).Render(
-			border.Render("║")+content+border.Render("║")), pal.CursorBg)
+		inner := restoreBG(lipgloss.NewStyle().Background(lipgloss.Color(pal.CursorBg)).Render(content), pal.CursorBg)
+		return restoreBG(panelBgSty.Render(border.Render("║")+inner+border.Render("║")), pal.Background)
 	}
 	return restoreBG(panelBgSty.Render(border.Render("║")+content+border.Render("║")), pal.Background)
 }
@@ -279,10 +282,9 @@ func (m *Model) renderRowContent(p *panel, r row, isCursor bool, innerW int) str
 	if !p.active {
 		cursorSty = idleCursorTextSty
 	}
+	// Rows are indented by two spaces; the cursor row carries no triangle
+	// marker, only the cursor coloration.
 	marker := "  "
-	if isCursor {
-		marker = cursorSty.Render("▶ ")
-	}
 
 	var name string
 	if r.isUp {

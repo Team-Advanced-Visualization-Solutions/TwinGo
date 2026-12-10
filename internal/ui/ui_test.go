@@ -906,9 +906,10 @@ func parseCells(line string) []cell {
 }
 
 // TestTitleContrastAndCursorFocus verifies the focus visuals: the active
-// panel title is black on cyan, the inactive title light blue on blue, and
-// the bright cyan cursor fill is drawn only on the active panel while the
-// inactive panel cursor stays muted blue on the panel background.
+// panel title is black on cyan, the inactive title cyan on blue, the
+// bright cyan cursor fill is drawn only on the active panel (inner content
+// only, never the frame columns) while the inactive panel cursor stays muted
+// blue on the panel background.
 func TestTitleContrastAndCursorFocus(t *testing.T) {
 	root := makeTree(t)
 	m := NewModel(root)
@@ -921,7 +922,7 @@ func TestTitleContrastAndCursorFocus(t *testing.T) {
 		if c.col < half && c.fg == 30 && c.bg == 46 {
 			activeTitle = true
 		}
-		if c.col >= half && c.fg == 94 && c.bg == 44 {
+		if c.col >= half && c.fg == 96 && c.bg == 44 {
 			idleTitle = true
 		}
 	}
@@ -932,30 +933,60 @@ func TestTitleContrastAndCursorFocus(t *testing.T) {
 		t.Fatal("inactive panel title must be bright blue (94) on blue (44)")
 	}
 
+	// The active cursor row is the first panel row (frame column present) that
+	// carries black-on-cyan content; the inactive cursor row is the first row
+	// below the top border whose right half shows muted blue text on the
+	// panel background.
 	activeLine, idleLine := -1, -1
 	for li, line := range lines {
+		hasFrame, hasFill := false, false
 		for _, c := range parseCells(line) {
-			if c.ch != '▶' {
+			if c.col >= half {
 				continue
 			}
-			if c.col < half && activeLine < 0 {
-				activeLine = li
+			if c.ch == '║' {
+				hasFrame = true
 			}
-			if c.col >= half && idleLine < 0 {
+			if c.fg == 30 && c.bg == 46 {
+				hasFill = true
+			}
+		}
+		if hasFrame && hasFill && activeLine < 0 {
+			activeLine = li
+		}
+		if li == 0 {
+			continue
+		}
+		for _, c := range parseCells(line) {
+			if c.col >= half && c.fg == 94 && c.bg == 44 && idleLine < 0 {
 				idleLine = li
 			}
 		}
 	}
-	if activeLine < 0 || idleLine < 0 {
-		t.Fatal("both panels must show their cursor marker")
+	if activeLine < 0 {
+		t.Fatal("active panel must show its cursor row")
+	}
+	if idleLine < 0 {
+		t.Fatal("inactive panel must show its cursor row")
 	}
 
-	activeFill, idleFill, idleBlack, idleMuted := false, false, false, false
+	activeFill, borderPainted := false, false
 	for _, c := range parseCells(lines[activeLine]) {
 		if c.bg == 46 && c.fg == 30 {
 			activeFill = true
 		}
+		if c.ch == '║' && c.bg == 46 {
+			borderPainted = true
+		}
 	}
+	if !activeFill {
+		t.Fatal("active panel cursor row must carry the cyan fill with black text")
+	}
+	if borderPainted {
+		t.Fatal("cursor fill must not overlap the panel border")
+	}
+
+	idleFill, idleBlack, idleMuted := false, false, false
 	for _, c := range parseCells(lines[idleLine]) {
 		if c.col < half {
 			continue // left half belongs to the active panel
@@ -969,9 +1000,6 @@ func TestTitleContrastAndCursorFocus(t *testing.T) {
 		if c.fg == 94 && c.bg == 44 {
 			idleMuted = true
 		}
-	}
-	if !activeFill {
-		t.Fatal("active panel cursor row must carry the cyan fill with black text")
 	}
 	if idleFill {
 		t.Fatal("inactive panel cursor row must not carry the bright cyan fill")
