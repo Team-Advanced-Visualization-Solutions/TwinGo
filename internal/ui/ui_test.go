@@ -807,6 +807,81 @@ func TestViewerWrapToggle(t *testing.T) {
 	}
 }
 
+// TestViewerMarkdownToggle verifies the Markdown viewer mode: a .md file
+// opens in rendered markup with wrap on, "m" switches to raw text and back,
+// the key bar hint tracks the mode, and non-md files ignore "m".
+func TestViewerMarkdownToggle(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "doc.md"), []byte("# Hi\n\n**bold** text\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m := NewModel(root, i18n.T(i18n.En))
+	send(m, tea.WindowSizeMsg{Width: 100, Height: 30})
+	send(m, specialKey(tea.KeyDown)) // doc.md (row 0 is "..")
+	send(m, specialKey(tea.KeyF3))
+	if m.modal == nil || m.modal.kind != modalViewer {
+		t.Fatal("viewer must open on F3")
+	}
+	if !m.modal.isMarkdown || !m.modal.mdMode {
+		t.Fatal("md file must open in rendered markup mode")
+	}
+	if !m.modal.viewport.SoftWrap {
+		t.Fatal("md viewer must start with wrap enabled")
+	}
+	view := m.modal.viewport.View()
+	text := plain(view)
+	if !strings.Contains(text, "Hi") || strings.Contains(text, "**") || strings.Contains(text, "#") {
+		t.Fatalf("rendered content must keep text and drop markup, got %q", view)
+	}
+	if !strings.Contains(view, "\x1b[") {
+		t.Fatal("rendered markup must be styled with ANSI codes")
+	}
+	last := plain(strings.Split(m.View().Content, "\n")[m.height-1])
+	if !strings.Contains(last, "Markup: on") {
+		t.Fatalf("key bar must show the markup state, got %q", last)
+	}
+
+	// Toggle to raw text.
+	send(m, tea.KeyPressMsg{Code: 'm', Text: "m"})
+	if m.modal.mdMode {
+		t.Fatal("m must switch to raw text")
+	}
+	if !strings.Contains(m.modal.viewport.View(), "**bold**") {
+		t.Fatalf("raw mode must show the original markup, got %q", m.modal.viewport.View())
+	}
+	last = plain(strings.Split(m.View().Content, "\n")[m.height-1])
+	if !strings.Contains(last, "Markup: off") {
+		t.Fatalf("key bar must show the raw mode, got %q", last)
+	}
+
+	// Toggle back to markup.
+	send(m, tea.KeyPressMsg{Code: 'm', Text: "m"})
+	if !m.modal.mdMode {
+		t.Fatal("m must toggle markup mode back on")
+	}
+
+	// Non-md files must never react to "m".
+	root2 := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root2, "note.txt"), []byte("# not markdown\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m2 := NewModel(root2, i18n.T(i18n.En))
+	send(m2, tea.WindowSizeMsg{Width: 100, Height: 30})
+	send(m2, specialKey(tea.KeyDown))
+	send(m2, specialKey(tea.KeyF3))
+	if m2.modal == nil || m2.modal.isMarkdown || m2.modal.mdMode {
+		t.Fatal("txt file must open as plain text")
+	}
+	send(m2, tea.KeyPressMsg{Code: 'm', Text: "m"})
+	if m2.modal.mdMode || m2.modal.isMarkdown {
+		t.Fatal("m must be ignored for non-md files")
+	}
+	last2 := plain(strings.Split(m2.View().Content, "\n")[m2.height-1])
+	if strings.Contains(last2, "Markup") {
+		t.Fatalf("key bar must not show the markup hint for txt files, got %q", last2)
+	}
+}
+
 // TestBorderColorsUniform guards the panel frame: every border glyph of the
 // active panel must share the active border color, every border glyph of the
 // inactive panel must share the idle border color, and neither may be the

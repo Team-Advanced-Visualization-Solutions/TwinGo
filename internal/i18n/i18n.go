@@ -23,6 +23,8 @@ type Strings struct {
 
 	// Viewer function-key bar.
 	VkScroll, VkPage, VkTopBottom, VkClose, VkWrapOn, VkWrapOff string
+	// Markdown viewer mode hints ("m" toggles rendered markup / raw text).
+	VkMdOn, VkMdOff string
 
 	// Editor function-key bar.
 	EdSave, EdSearch, EdExternalEditor, EdExit string
@@ -95,7 +97,7 @@ var ru = &Strings{
 	FnCopy: "Копия", FnRenMov: "Перем/Переим", FnMkdir: "Каталог", FnDelete: "Удалить",
 	FnQuit: "Выход",
 
-	VkScroll: "Прокрутка", VkPage: "Страница", VkTopBottom: "Верх/низ", VkWrapOn: "Перенос: вкл", VkWrapOff: "Перенос: выкл", VkClose: "Закрыть",
+	VkScroll: "Прокрутка", VkPage: "Страница", VkTopBottom: "Верх/низ", VkWrapOn: "Перенос: вкл", VkWrapOff: "Перенос: выкл", VkClose: "Закрыть", VkMdOn: "Разметка: вкл", VkMdOff: "Разметка: выкл",
 
 	EdSave: "Сохранить", EdSearch: "Поиск", EdExternalEditor: "Внешний редактор", EdExit: "Выход",
 
@@ -182,7 +184,7 @@ var en = &Strings{
 	FnCopy: "Copy", FnRenMov: "RenMov", FnMkdir: "Mkdir", FnDelete: "Delete",
 	FnQuit: "Quit",
 
-	VkScroll: "Scroll", VkPage: "Page", VkTopBottom: "Top/Bottom", VkWrapOn: "Wrap: on", VkWrapOff: "Wrap: off", VkClose: "Close",
+	VkScroll: "Scroll", VkPage: "Page", VkTopBottom: "Top/Bottom", VkWrapOn: "Wrap: on", VkWrapOff: "Wrap: off", VkClose: "Close", VkMdOn: "Markup: on", VkMdOff: "Markup: off",
 
 	EdSave: "Save", EdSearch: "Search", EdExternalEditor: "External editor", EdExit: "Exit",
 

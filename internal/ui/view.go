@@ -467,19 +467,28 @@ func fnBar(width int, keys []fnKey) string {
 
 // viewerKeysFor builds the function-key bar shown at the bottom of the F3
 // viewer in the session language. The wrap hint reflects the current soft-wrap
-// state ("Wrap: on" / "Wrap: off") so the mode is always visible.
-func viewerKeysFor(tr *i18n.Strings, wrap bool) []fnKey {
+// state ("Wrap: on" / "Wrap: off") so the mode is always visible. For
+// Markdown files an extra "m" hint shows the markup mode state (rendered or
+// raw text) so the toggle is discoverable in both directions.
+func viewerKeysFor(tr *i18n.Strings, wrap, mdFile, mdOn bool) []fnKey {
 	wrapLabel := tr.VkWrapOff
 	if wrap {
 		wrapLabel = tr.VkWrapOn
 	}
-	return []fnKey{
+	keys := []fnKey{
 		{"↑↓", tr.VkScroll},
 		{"PgUp/PgDn", tr.VkPage},
 		{"Home/End", tr.VkTopBottom},
 		{"w", wrapLabel},
-		{"Esc", tr.VkClose},
 	}
+	if mdFile {
+		label := tr.VkMdOff
+		if mdOn {
+			label = tr.VkMdOn
+		}
+		keys = append(keys, fnKey{"m", label})
+	}
+	return append(keys, fnKey{"Esc", tr.VkClose})
 }
 
 // renderCommandLine draws the always-visible command line directly under the
@@ -873,10 +882,12 @@ func (m *Model) renderViewer(mod *modalState) string {
 	w := max(m.width, 20)
 
 	lines := []string{titleSty.Render(padDisplay(clipLine(" "+mod.title, w), w))}
+	// restoreBG keeps the blue canvas alive after every markup style reset,
+	// so rendered Markdown spans do not punch black holes into the line.
 	for _, line := range strings.Split(mod.viewport.View(), "\n") {
-		lines = append(lines, bgSty.Render(padDisplay(line, w)))
+		lines = append(lines, bgSty.Render(padDisplay(restoreBG(line, pal.Background), w)))
 	}
-	lines = append(lines, bgSty.Render(padDisplay(fnBar(w, viewerKeysFor(m.tr, mod.viewport.SoftWrap)), w)))
+	lines = append(lines, bgSty.Render(padDisplay(fnBar(w, viewerKeysFor(m.tr, mod.viewport.SoftWrap, mod.isMarkdown, mod.mdMode)), w)))
 	return m.fitScreen(strings.Join(lines, "\n"))
 }
 

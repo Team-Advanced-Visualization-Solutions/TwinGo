@@ -47,6 +47,19 @@ type modalState struct {
 	helpBody       string      // static content of the F1 help window
 	menuItems      []menuEntry // selectable items of the F2 menu
 	menuCursor     int         // index of the highlighted menu item
+	rawContent     string      // viewer source text
+	isMarkdown     bool        // viewer file is a Markdown document
+	mdMode         bool        // viewer shows rendered Markdown instead of raw text
+}
+
+// applyViewerContent refreshes the viewer viewport from the raw source,
+// rendering Markdown when the file is Markdown and the markup mode is on.
+func (mod *modalState) applyViewerContent() {
+	content := mod.rawContent
+	if mod.isMarkdown && mod.mdMode {
+		content = renderMarkdown(content, mod.viewport.Width())
+	}
+	mod.viewport.SetContent(content)
 }
 
 // newTextInput builds a focused single-line input for modals.
@@ -128,14 +141,23 @@ func (m *Model) openViewer() error {
 		}
 	}
 	// The viewer is full-screen without a frame: the title line and the key
-	// bar consume two lines.
+	// bar consume two lines. Markdown files open in the rendered mode with
+	// soft wrapping on; "m" switches between markup and raw text.
 	vp := viewport.New(viewport.WithWidth(max(m.width, 10)), viewport.WithHeight(max(m.height-2, 3)))
-	vp.SetContent(content)
-	m.modal = &modalState{
-		kind:     modalViewer,
-		title:    fmt.Sprintf("%s: %s", m.tr.TitleView, fullPath),
-		viewport: vp,
+	lower := strings.ToLower(target)
+	isMd := strings.HasSuffix(lower, ".md") || strings.HasSuffix(lower, ".markdown")
+	if isMd {
+		vp.SoftWrap = true
 	}
+	m.modal = &modalState{
+		kind:        modalViewer,
+		title:       fmt.Sprintf("%s: %s", m.tr.TitleView, fullPath),
+		viewport:    vp,
+		rawContent:  content,
+		isMarkdown:  isMd,
+		mdMode:      isMd,
+	}
+	m.modal.applyViewerContent()
 	return nil
 }
 

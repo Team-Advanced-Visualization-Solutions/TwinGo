@@ -408,6 +408,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.modal != nil {
 			if m.modal.kind == modalViewer {
 				m.modal.resizeFullscreen(m.width, m.height)
+				m.modal.applyViewerContent()
 			} else {
 				m.modal.resize(m.panelWidth(), m.listHeight())
 			}
@@ -639,6 +640,13 @@ func (m *Model) updateModal(msg tea.Msg) (tea.Model, tea.Cmd) {
 			mod.viewport.GotoBottom()
 		case "w":
 			mod.viewport.SoftWrap = !mod.viewport.SoftWrap
+		case "m":
+			// Toggle between rendered Markdown and raw text for md files.
+			if mod.isMarkdown {
+				mod.mdMode = !mod.mdMode
+				mod.applyViewerContent()
+				mod.viewport.GotoTop()
+			}
 		case "esc", "q", "enter":
 			m.modal = nil
 		}
