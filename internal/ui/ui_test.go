@@ -744,7 +744,7 @@ func TestMainScreenHeightIsExact(t *testing.T) {
 	}
 }
 
-func TestViewerModalHasDoubleBorder(t *testing.T) {
+func TestViewerModalHasSingleBorder(t *testing.T) {
 	root := makeTree(t)
 	m := NewModel(root)
 	send(m, tea.WindowSizeMsg{Width: 100, Height: 30})
@@ -754,8 +754,8 @@ func TestViewerModalHasDoubleBorder(t *testing.T) {
 		t.Fatalf("F3 must open the viewer")
 	}
 	content := m.View().Content
-	if !strings.Contains(content, "╔") || !strings.Contains(content, "╚") {
-		t.Fatalf("viewer modal must have a double border, got %q", content)
+	if !strings.Contains(content, "╭") || !strings.Contains(content, "╰") {
+		t.Fatalf("viewer modal must have a single-line border, got %q", content)
 	}
 	if !strings.Contains(content, "View: a.txt") {
 		t.Fatalf("viewer title must name the file")
@@ -1135,15 +1135,19 @@ func TestViewerFullScreen(t *testing.T) {
 		}
 	}
 	top := plain(lines[0])
-	if !strings.HasPrefix(top, "╔") || !strings.HasSuffix(top, "╗") {
-		t.Fatalf("viewer top edge must be a framed border, got %q", top)
+	if !strings.HasPrefix(top, "╭") || !strings.HasSuffix(top, "╮") {
+		t.Fatalf("viewer top edge must be a single-line border, got %q", top)
 	}
 	if !strings.Contains(lines[0], "a.txt") {
 		t.Fatalf("viewer title must name the file, got %q", lines[0])
 	}
-	last := plain(lines[len(lines)-1])
-	if !strings.HasPrefix(last, "╚") || !strings.HasSuffix(last, "╝") {
-		t.Fatalf("viewer bottom edge must be a framed border, got %q", last)
+	bottom := plain(lines[len(lines)-2])
+	if !strings.HasPrefix(bottom, "╰") || !strings.HasSuffix(bottom, "╯") {
+		t.Fatalf("viewer bottom edge must be a single-line border, got %q", bottom)
+	}
+	last := lines[len(lines)-1]
+	if !strings.HasPrefix(last, " ") {
+		t.Fatalf("key bar must sit below the frame with a one-space indent, got %q", plain(last))
 	}
 	joined := strings.Join(lines, "\n")
 	if !strings.Contains(joined, "Esc") || !strings.Contains(joined, "close") {

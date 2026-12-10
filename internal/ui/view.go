@@ -118,34 +118,39 @@ func (m *Model) renderHelpBar() string {
 	return fnBar(m.width, fnKeys)
 }
 
-// fnBar lays out function-key buttons evenly across width columns in the
-// Norton Commander style: keys in grey on black, labels in black on cyan.
-// Every button's cyan background is extended with spaces on the right so the
-// bar spans the whole width.
+// fnBar lays out function-key hints across width columns in the Norton
+// Commander style: keys in grey on black, labels in black on cyan, a plain
+// space between every hint and a one-space indent from both edges. Each
+// button's cyan background is extended with spaces on the right so the bar
+// spans the whole width.
 func fnBar(width int, keys []fnKey) string {
+	if width <= 2 || len(keys) == 0 {
+		return strings.Repeat(" ", max(width, 0))
+	}
+	inner := width - 2
 	n := len(keys)
-	if n == 0 || width <= 0 {
-		parts := make([]string, 0, n)
+	avail := inner - (n - 1)
+	var parts []string
+	if avail >= n {
+		seg := avail / n
+		extra := avail % n
+		for i, k := range keys {
+			btn := fnKeySty.Render(k.key) + fnLabelSty.Render(k.label)
+			target := seg
+			if i == n-1 {
+				target += extra
+			}
+			if w := lipgloss.Width(btn); w < target {
+				btn += fnLabelSty.Render(strings.Repeat(" ", target-w))
+			}
+			parts = append(parts, btn)
+		}
+	} else {
 		for _, k := range keys {
 			parts = append(parts, fnKeySty.Render(k.key)+fnLabelSty.Render(k.label))
 		}
-		return strings.Join(parts, " ")
 	}
-	seg := width / n
-	extra := width % n
-	parts := make([]string, 0, n)
-	for i, k := range keys {
-		btn := fnKeySty.Render(k.key) + fnLabelSty.Render(k.label)
-		target := seg
-		if i == n-1 {
-			target += extra
-		}
-		if w := lipgloss.Width(btn); w < target {
-			btn += fnLabelSty.Render(strings.Repeat(" ", target-w))
-		}
-		parts = append(parts, btn)
-	}
-	return strings.Join(parts, "")
+	return padDisplay(" "+strings.Join(parts, " "), width)
 }
 
 // viewerKeys is the function-key bar shown at the bottom of the F3 viewer.
@@ -443,7 +448,7 @@ func padDisplay(s string, width int) string {
 }
 
 // renderModal draws the active modal dialog centered on screen. The viewer
-	// is the exception: it fills the whole terminal.
+// is the exception: it fills the whole terminal.
 func (m *Model) renderModal() string {
 	mod := m.modal
 	if mod.kind == modalViewer {
@@ -492,9 +497,9 @@ func clipLine(s string, width int) string {
 	return clipANSI(s, width)
 }
 
-// renderViewer draws the F3 viewer full-screen: a double-line frame with the
+// renderViewer draws the F3 viewer full-screen: a single-line frame with the
 // file name embedded in the top edge, the viewport filling the middle and the
-// function-key bar at the bottom, as in Norton Commander's view window.
+// function-key bar below the frame, as in Norton Commander's view window.
 func (m *Model) renderViewer(mod *modalState) string {
 	frameSty := lipgloss.NewStyle().
 		Foreground(lipgloss.Color(pal.BorderActive)).
@@ -509,12 +514,12 @@ func (m *Model) renderViewer(mod *modalState) string {
 		fill = 0
 	}
 
-	lines := []string{frameSty.Render("╔" + strings.Repeat("═", 2) + title + strings.Repeat("═", fill) + "╗")}
+	lines := []string{frameSty.Render("╭" + strings.Repeat("─", 2) + title + strings.Repeat("─", fill) + "╮")}
 	for _, line := range strings.Split(mod.viewport.View(), "\n") {
 		lines = append(lines, frameSty.Render("║"+padDisplay(line, innerW)+"║"))
 	}
-	lines = append(lines, frameSty.Render("║"+padDisplay(fnBar(innerW, viewerKeys), innerW)+"║"))
-	lines = append(lines, frameSty.Render("╚"+strings.Repeat("═", innerW)+"╝"))
+	lines = append(lines, frameSty.Render("╰"+strings.Repeat("─", innerW)+"╯"))
+	lines = append(lines, fnBar(w, viewerKeys))
 	return m.fitScreen(strings.Join(lines, "\n"))
 }
 

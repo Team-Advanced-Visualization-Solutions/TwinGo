@@ -340,23 +340,31 @@ func (m Model) keysBar() string {
 		{"Shift+F4", "External editor"},
 		{"Esc/F10", "Exit"},
 	}
-	w := max(m.width, 1)
+	// The bar sits inside the frame walls, so it spans width-2 columns.
+	w := max(m.width-2, 1)
 	n := len(keys)
-	seg := w / n
-	extra := w % n
-	var sb strings.Builder
-	for i, k := range keys {
-		btn := keySty.Render(k.key) + labelSty.Render(k.label)
-		target := seg
-		if i == n-1 {
-			target += extra
+	avail := w - (n - 1)
+	var parts []string
+	if avail >= n {
+		seg := avail / n
+		extra := avail % n
+		for i, k := range keys {
+			btn := keySty.Render(k.key) + labelSty.Render(k.label)
+			target := seg
+			if i == n-1 {
+				target += extra
+			}
+			if bw := lipgloss.Width(btn); bw < target {
+				btn += labelSty.Render(strings.Repeat(" ", target-bw))
+			}
+			parts = append(parts, btn)
 		}
-		if bw := lipgloss.Width(btn); bw < target {
-			btn += labelSty.Render(strings.Repeat(" ", target-bw))
+	} else {
+		for _, k := range keys {
+			parts = append(parts, keySty.Render(k.key)+labelSty.Render(k.label))
 		}
-		sb.WriteString(btn)
 	}
-	return sb.String()
+	return strings.Join(parts, " ")
 }
 
 // View implements tea.Model. The editor is framed with a Norton Commander
@@ -386,7 +394,7 @@ func (m Model) View() tea.View {
 	return v
 }
 
-// frame wraps content in a double-line border: top edge, side walls with the
+// frame wraps content in a single-line border: top edge, side walls with the
 // deep blue background and the bottom edge.
 func (m Model) frame(inner string) string {
 	pal := config.DefaultPalette()
@@ -397,11 +405,11 @@ func (m Model) frame(inner string) string {
 	w := max(m.width, 20)
 	innerW := w - 2
 	var sb strings.Builder
-	sb.WriteString(frameSty.Render("╔"+strings.Repeat("═", innerW)+"╗") + "\n")
+	sb.WriteString(frameSty.Render("╭"+strings.Repeat("─", innerW)+"╮") + "\n")
 	for _, line := range strings.Split(inner, "\n") {
 		sb.WriteString(frameSty.Render("║"+padToWidth(line, innerW)+"║") + "\n")
 	}
-	sb.WriteString(frameSty.Render("╚" + strings.Repeat("═", innerW) + "╝"))
+	sb.WriteString(frameSty.Render("╰" + strings.Repeat("─", innerW) + "╯"))
 	return sb.String()
 }
 
