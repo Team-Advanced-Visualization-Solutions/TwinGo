@@ -12,6 +12,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/a-silaev/twingo/internal/fs"
+	"github.com/a-silaev/twingo/internal/i18n"
 )
 
 // modalKind distinguishes dialog types.
@@ -88,7 +89,7 @@ func (m *Model) openFilterModal() {
 	p := m.activePanel()
 	m.modal = &modalState{
 		kind:  modalFilter,
-		title: "Filter",
+		title: m.tr.TitleFilter,
 		input: newTextInput(p.filter, "/ "),
 	}
 }
@@ -110,7 +111,7 @@ func (m *Model) openViewer() error {
 			return err
 		}
 		defer rc.Close()
-		content, err = readViewerContent(rc, r.entry)
+		content, err = readViewerContent(rc, r.entry, m.tr)
 		if err != nil {
 			return err
 		}
@@ -121,7 +122,7 @@ func (m *Model) openViewer() error {
 			return err
 		}
 		defer f.Close()
-		content, err = readViewerContent(f, r.entry)
+		content, err = readViewerContent(f, r.entry, m.tr)
 		if err != nil {
 			return err
 		}
@@ -132,14 +133,14 @@ func (m *Model) openViewer() error {
 	vp.SetContent(content)
 	m.modal = &modalState{
 		kind:     modalViewer,
-		title:    "View: " + fullPath,
+		title:    fmt.Sprintf("%s: %s", m.tr.TitleView, fullPath),
 		viewport: vp,
 	}
 	return nil
 }
 
 // readViewerContent renders text content or a binary summary for the viewer.
-func readViewerContent(rc io.Reader, entry fs.FileEntry) (string, error) {
+func readViewerContent(rc io.Reader, entry fs.FileEntry, tr *i18n.Strings) (string, error) {
 	const maxBytes = 64 * 1024
 	data, err := io.ReadAll(io.LimitReader(rc, maxBytes+1))
 	if err != nil {
@@ -150,7 +151,7 @@ func readViewerContent(rc io.Reader, entry fs.FileEntry) (string, error) {
 		data = data[:maxBytes]
 	}
 	if isBinary(data) {
-		info := fmt.Sprintf("Binary file: %s\nSize: %d bytes\nModified: %s\n\nNo textual preview available.",
+		info := fmt.Sprintf(tr.BinaryPreview,
 			entry.Name, entry.Size, entry.ModTime.Format("2006-01-02 15:04:05"))
 		return info, nil
 	}
@@ -195,13 +196,13 @@ func (m *Model) openCopyModal() {
 	for i, e := range targets {
 		names[i] = e.Name
 	}
-	prompt := fmt.Sprintf("Copy %d item(s) to %s?", len(targets), dst.title())
+	prompt := fmt.Sprintf(m.tr.CopyPrompt, len(targets), dst.title())
 
 	m.modal = &modalState{
 		kind:           modalConfirm,
-		title:          "Copy",
+		title:          m.tr.TitleCopy,
 		prompt:         prompt,
-		successMessage: fmt.Sprintf("Copied %d item(s)", len(targets)),
+		successMessage: fmt.Sprintf(m.tr.CopyDone, len(targets)),
 		action: func() error {
 			dstDir := dst.currentDir()
 			for _, e := range targets {
@@ -274,7 +275,7 @@ func (m *Model) openRenameModal() {
 	old := r.entry.Name
 	m.modal = &modalState{
 		kind:  modalInput,
-		title: "Rename / Move",
+		title: m.tr.TitleRename,
 		input: newTextInput(old, ""),
 		submit: func(newName string) error {
 			newName = strings.TrimSpace(newName)
@@ -282,7 +283,7 @@ func (m *Model) openRenameModal() {
 				return nil
 			}
 			if p.isArchive() {
-				return fmt.Errorf("renaming inside an archive is not supported")
+				return fmt.Errorf("%s", m.tr.ErrArchiveRename)
 			}
 			if err := p.fs.Move(filepath.Join(p.dir, old), filepath.Join(p.dir, newName)); err != nil {
 				return err
@@ -301,7 +302,7 @@ func (m *Model) openMkdirModal() {
 	p := m.activePanel()
 	m.modal = &modalState{
 		kind:  modalInput,
-		title: "Create directory",
+		title: m.tr.TitleMkdir,
 		input: newTextInput("", ""),
 		submit: func(name string) error {
 			name = strings.TrimSpace(name)
@@ -309,7 +310,7 @@ func (m *Model) openMkdirModal() {
 				return nil
 			}
 			if p.isArchive() {
-				return fmt.Errorf("creating directories inside an archive is not supported")
+				return fmt.Errorf("%s", m.tr.ErrArchiveMkdir)
 			}
 			if err := p.fs.MakeDir(filepath.Join(p.dir, name)); err != nil {
 				return err
@@ -337,17 +338,17 @@ func (m *Model) openDeleteModal() {
 	} else {
 		targets = []string{r.entry.Name}
 	}
-	prompt := fmt.Sprintf("Delete %d item(s)? This cannot be undone.", len(targets))
+	prompt := fmt.Sprintf(m.tr.DeletePrompt, len(targets))
 
 	m.modal = &modalState{
 		kind:           modalConfirm,
-		title:          "Delete",
+		title:          m.tr.TitleDelete,
 		prompt:         prompt,
-		successMessage: fmt.Sprintf("Deleted %d item(s)", len(targets)),
+		successMessage: fmt.Sprintf(m.tr.DeleteDone, len(targets)),
 		action: func() error {
 			for _, name := range targets {
 				if p.isArchive() {
-					return fmt.Errorf("deleting inside an archive is not supported")
+					return fmt.Errorf("%s", m.tr.ErrArchiveDelete)
 				}
 				if err := p.fs.Delete(filepath.Join(p.dir, name)); err != nil {
 					return err
@@ -384,46 +385,24 @@ func clampCursor(rows []row, idx int) int {
 
 var _ tea.Model = (*Model)(nil)
 
-// helpText is the static content of the F1 help window.
-const helpText = `TwinGo - Norton Commander style file manager
-
-Navigation
-  Up/Down, k/j   move the cursor        Tab      switch panel
-  Enter          open directory/archive Backspace up one level
-
-Selection
-  Insert/Space   toggle selection       Esc      clear selection
-
-Files
-  F3 view   F4 edit   F5 copy   F6 rename/move
-  F7 mkdir  F8 delete Shift+F4 external editor (in editor)
-
-Command line
-  Printable keys type into the bottom command line;
-  Enter runs it in the active panel directory, any key closes output.
-
-Other
-  / filter   Ctrl+H hidden files   Ctrl+O shell
-  F10/ Ctrl+C quit`
-
 // openHelpModal opens the F1 help window.
 func (m *Model) openHelpModal() {
-	m.modal = &modalState{kind: modalHelp, title: "Help", helpBody: helpText}
+	m.modal = &modalState{kind: modalHelp, title: m.tr.TitleHelp, helpBody: m.tr.HelpText}
 }
 
 // openMenuModal opens the F2 menu with the classic NC actions.
 func (m *Model) openMenuModal() {
 	p := m.activePanel()
-	hidden := "off"
+	hidden := m.tr.MenuOff
 	if p.showHidden {
-		hidden = "on"
+		hidden = m.tr.MenuOn
 	}
 	m.modal = &modalState{
 		kind:  modalMenu,
-		title: "Menu",
+		title: m.tr.TitleMenu,
 		menuItems: []menuEntry{
 			{
-				label: "Hidden files: " + hidden,
+				label: fmt.Sprintf(m.tr.MenuHiddenFiles, hidden),
 				run: func() tea.Cmd {
 					p.showHidden = !p.showHidden
 					if err := p.load(); err != nil {
@@ -435,14 +414,14 @@ func (m *Model) openMenuModal() {
 				},
 			},
 			{
-				label: "Filter",
+				label: m.tr.MenuFilter,
 				run: func() tea.Cmd {
 					m.openFilterModal()
 					return nil
 				},
 			},
 			{
-				label: "Exit",
+				label: m.tr.MenuExit,
 				run: func() tea.Cmd {
 					m.quitting = true
 					return tea.Quit

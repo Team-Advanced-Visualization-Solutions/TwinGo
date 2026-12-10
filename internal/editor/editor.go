@@ -17,6 +17,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/a-silaev/twingo/internal/config"
+	"github.com/a-silaev/twingo/internal/i18n"
 )
 
 // mode distinguishes the editor states.
@@ -47,11 +48,16 @@ type Model struct {
 	status   string
 	mode     mode
 	closed   bool
+	tr       *i18n.Strings // localized UI strings, fixed for the session
 }
 
 // New creates an editor model for the given file. save is called on Ctrl+S
-// with the full buffer content; it may be nil for read-only sessions.
-func New(path, content string, save func(string) error) Model {
+// with the full buffer content; it may be nil for read-only sessions. tr
+// carries the localized UI strings; nil falls back to the default language.
+func New(path, content string, save func(string) error, tr *i18n.Strings) Model {
+	if tr == nil {
+		tr = i18n.T(i18n.Ru)
+	}
 	ta := textarea.New()
 	ta.SetValue(content)
 	ta.ShowLineNumbers = true
@@ -65,9 +71,10 @@ func New(path, content string, save func(string) error) Model {
 		ta:       ta,
 		width:    80,
 		height:   24,
+		tr:       tr,
 	}
 	m.search = textinput.New()
-	m.search.Prompt = "Search: "
+	m.search.Prompt = tr.EdSearchPrompt
 	return m
 }
 
@@ -100,7 +107,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.reloadAfterExternal()
 		return m, nil
 	case externalEditorErrMsg:
-		m.status = "External editor: " + msg.err.Error()
+		m.status = fmt.Sprintf(m.tr.EdExternalFailed, msg.err)
 		return m, nil
 	}
 	keyPress, ok := msg.(tea.KeyPressMsg)
@@ -162,16 +169,16 @@ func (m Model) updateSearch(kp tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "enter":
 		query := m.search.Value()
 		if query == "" {
-			m.status = "Empty search query"
+			m.status = m.tr.EdEmptyQuery
 			return m, nil
 		}
 		if m.findNext(query) {
 			m.mode = modeEdit
-			m.status = fmt.Sprintf("Found %q at line %d", query, m.ta.Line()+1)
+			m.status = fmt.Sprintf(m.tr.EdFound, query, m.ta.Line()+1)
 			m.ta.Focus()
 			return m, nil
 		}
-		m.status = fmt.Sprintf("Not found: %s", query)
+		m.status = fmt.Sprintf(m.tr.EdNotFound, query)
 		return m, nil
 	}
 	var cmd tea.Cmd
@@ -196,15 +203,15 @@ func (m Model) updateConfirmExit(kp tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 // doSave persists the buffer through the injected save function.
 func (m *Model) doSave() {
 	if m.save == nil {
-		m.status = "Save is not available for this file"
+		m.status = m.tr.EdSaveUnavailable
 		return
 	}
 	if err := m.save(m.ta.Value()); err != nil {
-		m.status = "Save failed: " + err.Error()
+		m.status = fmt.Sprintf(m.tr.EdSaveFailed, err)
 		return
 	}
 	m.original = m.ta.Value()
-	m.status = "Saved " + m.path
+	m.status = fmt.Sprintf(m.tr.EdSaved, m.path)
 }
 
 // findNext searches for query starting at the current cursor position,
@@ -255,7 +262,7 @@ func (m *Model) cursorOffset() int {
 // openExternalEditor launches $EDITOR on the file and suspends the TUI.
 func (m Model) openExternalEditor() (tea.Model, tea.Cmd) {
 	if m.path == "" {
-		m.status = "External editor requires a real file path"
+		m.status = m.tr.EdExternalNeedsPath
 		return m, nil
 	}
 	bin := os.Getenv("EDITOR")
@@ -276,18 +283,18 @@ func (m Model) openExternalEditor() (tea.Model, tea.Cmd) {
 // exited, so external changes are reflected in the buffer.
 func (m *Model) reloadAfterExternal() {
 	if m.path == "" {
-		m.status = "External editor finished"
+		m.status = m.tr.EdExternalFinished
 		return
 	}
 	data, err := os.ReadFile(m.path)
 	if err != nil {
-		m.status = "Reload failed: " + err.Error()
+		m.status = fmt.Sprintf(m.tr.EdReloadFailed, err)
 		return
 	}
 	content := string(data)
 	m.ta.SetValue(content)
 	m.original = content
-	m.status = "Reloaded after external editor"
+	m.status = m.tr.EdReloaded
 }
 
 // resize adapts the textarea to the current terminal size. The green title
@@ -306,7 +313,7 @@ func (m *Model) resize() {
 func (m Model) statusBar() string {
 	dirty := ""
 	if m.Dirty() {
-		dirty = " [Изменён]"
+		dirty = m.tr.EdDirtyMarker
 	}
 	line := fmt.Sprintf("UTF-8 | Ln %d, Col %d%s",
 		m.ta.Line()+1, m.ta.Column()+1, dirty)
@@ -328,13 +335,13 @@ func (m Model) keysBar() string {
 		Foreground(lipgloss.Color(pal.FnLabelFg)).
 		Background(lipgloss.Color(pal.FnLabelBg))
 	keys := []struct{ key, label string }{
-		{"Ctrl+S", "Save"},
-		{"Ctrl+F", "Search"},
-		{"Shift+F4", "External editor"},
-		{"Esc/F10", "Exit"},
+		{"Ctrl+S", m.tr.EdSave},
+		{"Ctrl+F", m.tr.EdSearch},
+		{"Shift+F4", m.tr.EdExternalEditor},
+		{"Esc/F10", m.tr.EdExit},
 	}
-	// The bar sits inside the frame walls, so it spans width-2 columns.
-	w := max(m.width-2, 1)
+	// The screen is frameless, so the bar spans the full terminal width.
+	w := max(m.width, 1)
 	n := len(keys)
 	avail := w - (n - 1)
 	var parts []string
@@ -382,8 +389,7 @@ func (m Model) View() tea.View {
 	case modeSearch:
 		extra = m.search.View()
 	case modeConfirmExit:
-		extra = lipgloss.NewStyle().Bold(true).Render(
-			"Unsaved changes. Exit without saving? (y/n)")
+		extra = lipgloss.NewStyle().Bold(true).Render(m.tr.EdUnsaved)
 	default:
 		extra = m.keysBar()
 	}

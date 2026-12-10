@@ -18,10 +18,10 @@ func (m *Model) openEditor() error {
 	p := m.activePanel()
 	r, ok := p.currentRow()
 	if !ok || r.isUp || r.entry.IsDir {
-		return fmt.Errorf("editor opens regular files only")
+		return fmt.Errorf("%s", m.tr.ErrRegularOnly)
 	}
 	if p.isArchive() {
-		return fmt.Errorf("editing inside an archive is not supported")
+		return fmt.Errorf("%s", m.tr.ErrArchiveEdit)
 	}
 	target := filepath.Join(p.dir, r.entry.Name)
 	f, err := p.fs.Open(target)
@@ -34,12 +34,12 @@ func (m *Model) openEditor() error {
 		return err
 	}
 	if isBinary(data) {
-		return fmt.Errorf("binary files cannot be edited")
+		return fmt.Errorf("%s", m.tr.ErrBinaryEdit)
 	}
 	content := strings.ToValidUTF8(string(data), "\uFFFD")
 	em := editor.New(target, content, func(s string) error {
 		return os.WriteFile(target, []byte(s), 0o644)
-	})
+	}, m.tr)
 	// The editor opens mid-session, when no fresh WindowSizeMsg arrives, so
 	// hand it the current terminal size explicitly.
 	em.SetSize(m.width, m.height)

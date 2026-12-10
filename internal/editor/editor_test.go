@@ -8,11 +8,13 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+
+	"github.com/a-silaev/twingo/internal/i18n"
 )
 
 func newTestModel(t *testing.T, content string, save func(string) error) Model {
 	t.Helper()
-	m := New("test.txt", content, save)
+	m := New("test.txt", content, save, i18n.T(i18n.En))
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 	return updated.(Model)
 }
@@ -36,8 +38,8 @@ func TestDirtyFlag(t *testing.T) {
 	if !m.Dirty() {
 		t.Fatalf("typing must mark the buffer dirty")
 	}
-	if !strings.Contains(m.View().Content, "[Изменён]") {
-		t.Fatalf("status bar must show the dirty marker, got %q", m.View().Content)
+	if !strings.Contains(m.View().Content, "[Modified]") {
+		t.Fatalf("title line must show the dirty marker, got %q", m.View().Content)
 	}
 }
 
@@ -194,7 +196,7 @@ func TestSearchCancelWithEsc(t *testing.T) {
 func TestShiftF4WithoutEditorEnv(t *testing.T) {
 	// Shift+F4 on a path launches $EDITOR; with an empty path it must
 	// report an error instead of crashing.
-	m := New("", "content", nil)
+	m := New("", "content", nil, i18n.T(i18n.En))
 	updated, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyF4, Mod: tea.ModShift})
 	m = updated.(Model)
 	if cmd != nil {
@@ -209,7 +211,7 @@ func TestShiftF4WithoutEditorEnv(t *testing.T) {
 // status fragment lives in the green title line after the file name, and the
 // textarea prompt gutter (┃) is gone — only line numbers remain.
 func TestTitleCarriesStatusNoGutter(t *testing.T) {
-	em := New("file.txt", "hello\nworld", nil)
+	em := New("file.txt", "hello\nworld", nil, i18n.T(i18n.En))
 	em.SetSize(100, 30)
 	content := em.View().Content
 	first := strings.Split(content, "\n")[0]
@@ -236,7 +238,7 @@ func TestViewRendersAltScreen(t *testing.T) {
 // TestSetSizeAndKeysBar verifies that the editor adopts the terminal size
 // handed over by the host UI and shows the function-key bar at the bottom.
 func TestSetSizeAndKeysBar(t *testing.T) {
-	em := New("notes.txt", "hello world\n", nil)
+	em := New("notes.txt", "hello world\n", nil, i18n.T(i18n.En))
 	em.SetSize(100, 30)
 	lines := strings.Split(em.View().Content, "\n")
 	if len(lines) != 30 {

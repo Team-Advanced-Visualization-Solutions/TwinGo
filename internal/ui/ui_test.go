@@ -15,6 +15,7 @@ import (
 
 	"github.com/a-silaev/twingo/internal/config"
 	"github.com/a-silaev/twingo/internal/fs"
+	"github.com/a-silaev/twingo/internal/i18n"
 )
 
 // makeTree builds a small directory tree for UI tests.
@@ -54,7 +55,7 @@ func send(m *Model, msgs ...tea.Msg) *Model {
 
 func TestNavigationMovesCursor(t *testing.T) {
 	root := makeTree(t)
-	m := NewModel(root)
+	m := NewModel(root, i18n.T(i18n.En))
 
 	// first row is "..", move down to first entry
 	if r, ok := m.activePanel().currentRow(); !ok || !r.isUp {
@@ -69,7 +70,7 @@ func TestNavigationMovesCursor(t *testing.T) {
 
 func TestEnterDescendsAndBackspaceReturns(t *testing.T) {
 	root := makeTree(t)
-	m := NewModel(root)
+	m := NewModel(root, i18n.T(i18n.En))
 
 	send(m, specialKey(tea.KeyDown), specialKey(tea.KeyEnter))
 	if got := m.activePanel().dir; got != filepath.Join(root, "sub") {
@@ -83,7 +84,7 @@ func TestEnterDescendsAndBackspaceReturns(t *testing.T) {
 
 func TestTabSwitchesActivePanel(t *testing.T) {
 	root := makeTree(t)
-	m := NewModel(root)
+	m := NewModel(root, i18n.T(i18n.En))
 
 	send(m, specialKey(tea.KeyTab))
 	if m.active != 1 {
@@ -96,7 +97,7 @@ func TestTabSwitchesActivePanel(t *testing.T) {
 
 func TestSelectionToggle(t *testing.T) {
 	root := makeTree(t)
-	m := NewModel(root)
+	m := NewModel(root, i18n.T(i18n.En))
 
 	send(m, specialKey(tea.KeyDown), specialKey(tea.KeyDown)) // cursor on a.txt (dirs sort first)
 	send(m, key(" "))
@@ -115,7 +116,7 @@ func TestSelectionToggle(t *testing.T) {
 
 func TestHiddenFilesToggle(t *testing.T) {
 	root := makeTree(t)
-	m := NewModel(root)
+	m := NewModel(root, i18n.T(i18n.En))
 
 	for _, e := range m.activePanel().entries {
 		if e.Name == ".hidden" {
@@ -133,7 +134,7 @@ func TestHiddenFilesToggle(t *testing.T) {
 
 func TestFilterHidesNonMatching(t *testing.T) {
 	root := makeTree(t)
-	m := NewModel(root)
+	m := NewModel(root, i18n.T(i18n.En))
 
 	send(m, key("/"))
 	if m.modal == nil || m.modal.kind != modalFilter {
@@ -157,7 +158,7 @@ func TestFilterHidesNonMatching(t *testing.T) {
 
 func TestDeleteRemovesFile(t *testing.T) {
 	root := makeTree(t)
-	m := NewModel(root)
+	m := NewModel(root, i18n.T(i18n.En))
 
 	send(m, specialKey(tea.KeyDown), specialKey(tea.KeyDown)) // cursor on a.txt
 	send(m, tea.KeyPressMsg{Code: tea.KeyF8})
@@ -172,7 +173,7 @@ func TestDeleteRemovesFile(t *testing.T) {
 
 func TestMkdirCreatesDirectory(t *testing.T) {
 	root := makeTree(t)
-	m := NewModel(root)
+	m := NewModel(root, i18n.T(i18n.En))
 
 	send(m, tea.KeyPressMsg{Code: tea.KeyF7})
 	if m.modal == nil || m.modal.kind != modalInput {
@@ -190,7 +191,7 @@ func TestMkdirCreatesDirectory(t *testing.T) {
 func TestCopyMovesFileToOtherPanel(t *testing.T) {
 	left := makeTree(t)
 	right := t.TempDir()
-	m := NewModel(left)
+	m := NewModel(left, i18n.T(i18n.En))
 	m.panels[1].dir = right
 	if err := m.panels[1].load(); err != nil {
 		t.Fatal(err)
@@ -209,7 +210,7 @@ func TestCopyMovesFileToOtherPanel(t *testing.T) {
 
 func TestViewOpensViewer(t *testing.T) {
 	root := makeTree(t)
-	m := NewModel(root)
+	m := NewModel(root, i18n.T(i18n.En))
 
 	send(m, specialKey(tea.KeyDown), specialKey(tea.KeyDown)) // cursor on a.txt
 	send(m, tea.KeyPressMsg{Code: tea.KeyF3})
@@ -224,7 +225,7 @@ func TestViewOpensViewer(t *testing.T) {
 
 func TestQuitOnF10(t *testing.T) {
 	root := makeTree(t)
-	m := NewModel(root)
+	m := NewModel(root, i18n.T(i18n.En))
 	send(m, tea.KeyPressMsg{Code: tea.KeyF10})
 	if !m.quitting {
 		t.Fatal("model must be quitting after F10")
@@ -235,7 +236,7 @@ var _ fs.FileSystem = fs.NewOSFileSystem()
 
 func TestF4OpensEditorAndSavesFile(t *testing.T) {
 	root := makeTree(t)
-	m := NewModel(root)
+	m := NewModel(root, i18n.T(i18n.En))
 	send(m, specialKey(tea.KeyDown)) // sub dir
 	send(m, specialKey(tea.KeyDown)) // a.txt
 	send(m, specialKey(tea.KeyF4))
@@ -260,7 +261,7 @@ func TestF4OpensEditorAndSavesFile(t *testing.T) {
 
 func TestF4RejectsNonFileRows(t *testing.T) {
 	root := makeTree(t)
-	m := NewModel(root)
+	m := NewModel(root, i18n.T(i18n.En))
 	// Cursor starts on "..".
 	send(m, specialKey(tea.KeyF4))
 	if m.editor != nil {
@@ -293,7 +294,7 @@ func TestF4RejectsInsideArchive(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	m := NewModel(root)
+	m := NewModel(root, i18n.T(i18n.En))
 	send(m, specialKey(tea.KeyDown))  // test.zip
 	send(m, specialKey(tea.KeyEnter)) // enter the archive
 	if !m.activePanel().isArchive() {
@@ -311,7 +312,7 @@ func TestF4RejectsInsideArchive(t *testing.T) {
 
 func TestPrintableKeysTypeIntoCommandLine(t *testing.T) {
 	root := makeTree(t)
-	m := NewModel(root)
+	m := NewModel(root, i18n.T(i18n.En))
 	// Printable keys typed on the main screen go into the command line
 	// without any activation key, while the panel cursor stays put.
 	for _, r := range "ls -la" {
@@ -330,7 +331,7 @@ func TestPrintableKeysTypeIntoCommandLine(t *testing.T) {
 // output modal.
 func TestEnterNonCdCommandRunsTerminalTask(t *testing.T) {
 	root := makeTree(t)
-	m := NewModel(root)
+	m := NewModel(root, i18n.T(i18n.En))
 	for _, r := range "echo hi" {
 		send(m, key(string(r)))
 	}
@@ -356,7 +357,7 @@ func TestEnterNonCdCommandRunsTerminalTask(t *testing.T) {
 func TestCdBuiltinChangesActivePanelDir(t *testing.T) {
 	root := makeTree(t)
 	sub := filepath.Join(root, "sub")
-	m := NewModel(root)
+	m := NewModel(root, i18n.T(i18n.En))
 	for _, r := range "cd " + sub {
 		send(m, key(string(r)))
 	}
@@ -390,7 +391,7 @@ func TestCdHomeAndErrors(t *testing.T) {
 	root := makeTree(t)
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	m := NewModel(root)
+	m := NewModel(root, i18n.T(i18n.En))
 	for _, r := range "cd ~" {
 		send(m, key(string(r)))
 	}
@@ -415,7 +416,7 @@ func TestCdHomeAndErrors(t *testing.T) {
 // terminal task finishes, since the command may have changed the files.
 func TestExecDoneReloadsPanels(t *testing.T) {
 	root := makeTree(t)
-	m := NewModel(root)
+	m := NewModel(root, i18n.T(i18n.En))
 	if err := os.WriteFile(filepath.Join(root, "newfile.txt"), []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -433,7 +434,7 @@ func TestExecDoneReloadsPanels(t *testing.T) {
 
 func TestCommandLineEscClearsInput(t *testing.T) {
 	root := makeTree(t)
-	m := NewModel(root)
+	m := NewModel(root, i18n.T(i18n.En))
 	for _, r := range "rm" {
 		send(m, key(string(r)))
 	}
@@ -445,7 +446,7 @@ func TestCommandLineEscClearsInput(t *testing.T) {
 
 func TestCommandLineEmptyEnterNavigates(t *testing.T) {
 	root := makeTree(t)
-	m := NewModel(root)
+	m := NewModel(root, i18n.T(i18n.En))
 	updated, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = updated.(*Model)
 	if cmd != nil {
@@ -462,7 +463,7 @@ func TestCommandLineEmptyEnterNavigates(t *testing.T) {
 
 func TestCtrlOShellReturnsCommand(t *testing.T) {
 	root := makeTree(t)
-	m := NewModel(root)
+	m := NewModel(root, i18n.T(i18n.En))
 	_, cmd := m.Update(tea.KeyPressMsg{Code: 'o', Mod: tea.ModCtrl})
 	if cmd == nil {
 		t.Fatalf("Ctrl+O must produce a shell ExecProcess command")
@@ -471,7 +472,7 @@ func TestCtrlOShellReturnsCommand(t *testing.T) {
 
 func TestCommandLinePromptShowsActivePanelDir(t *testing.T) {
 	root := makeTree(t)
-	m := NewModel(root)
+	m := NewModel(root, i18n.T(i18n.En))
 	send(m, tea.WindowSizeMsg{Width: 100, Height: 30})
 	if !strings.Contains(m.View().Content, root+">") {
 		t.Fatalf("command line must always show the active panel path prompt, got %q", m.View().Content)
@@ -484,7 +485,7 @@ func TestBrokenArchiveIsHandledGracefully(t *testing.T) {
 	if err := os.WriteFile(broken, []byte("not a real zip file"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	m := NewModel(root)
+	m := NewModel(root, i18n.T(i18n.En))
 	send(m, specialKey(tea.KeyDown)) // cursor on broken.zip
 	send(m, specialKey(tea.KeyEnter))
 	if m.activePanel().isArchive() {
@@ -513,7 +514,7 @@ func TestPermissionDeniedIsHandledGracefully(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
 
-	m := NewModel(root)
+	m := NewModel(root, i18n.T(i18n.En))
 	send(m, specialKey(tea.KeyDown)) // cursor on locked dir
 	send(m, specialKey(tea.KeyEnter))
 	if m.status == "" {
@@ -526,7 +527,7 @@ func TestPermissionDeniedIsHandledGracefully(t *testing.T) {
 
 func TestWindowSizeResizesLayout(t *testing.T) {
 	root := makeTree(t)
-	m := NewModel(root)
+	m := NewModel(root, i18n.T(i18n.En))
 	send(m, tea.WindowSizeMsg{Width: 120, Height: 30})
 	big := m.listHeight()
 	send(m, tea.WindowSizeMsg{Width: 120, Height: 40})
@@ -541,7 +542,7 @@ func TestWindowSizeResizesLayout(t *testing.T) {
 
 func TestPanelsAndBottomLinesFitExactHeight(t *testing.T) {
 	root := makeTree(t)
-	m := NewModel(root)
+	m := NewModel(root, i18n.T(i18n.En))
 	send(m, tea.WindowSizeMsg{Width: 100, Height: 30})
 	// Panels occupy exactly H-2 lines; command line and F-bar take the rest.
 	if got := m.listHeight() + 4; got != 30-2 {
@@ -558,7 +559,7 @@ func TestPanelsAndBottomLinesFitExactHeight(t *testing.T) {
 
 func TestWindowSizeResizesOpenViewer(t *testing.T) {
 	root := makeTree(t)
-	m := NewModel(root)
+	m := NewModel(root, i18n.T(i18n.En))
 	send(m, specialKey(tea.KeyDown)) // sub dir -> down to a.txt
 	send(m, specialKey(tea.KeyDown))
 	send(m, specialKey(tea.KeyF3))
@@ -597,7 +598,7 @@ func stripANSI(s string) string {
 // F-key bar and the blue background ANSI codes.
 func TestNCVisualLayout(t *testing.T) {
 	root := makeTree(t)
-	m := NewModel(root)
+	m := NewModel(root, i18n.T(i18n.En))
 	send(m, tea.WindowSizeMsg{Width: 100, Height: 30})
 	content := m.View().Content
 
@@ -668,7 +669,7 @@ func paintsBackground(s string) bool {
 
 func TestNortonCommanderBorders(t *testing.T) {
 	root := makeTree(t)
-	m := NewModel(root)
+	m := NewModel(root, i18n.T(i18n.En))
 	send(m, tea.WindowSizeMsg{Width: 100, Height: 30})
 	content := m.View().Content
 	for _, ch := range []string{"╔", "╗", "╚", "╝", "║", "╟", "╢", "═", "─"} {
@@ -680,7 +681,7 @@ func TestNortonCommanderBorders(t *testing.T) {
 
 func TestSummaryLineShowsSelectionAndCursorEntry(t *testing.T) {
 	root := makeTree(t)
-	m := NewModel(root)
+	m := NewModel(root, i18n.T(i18n.En))
 	send(m, tea.WindowSizeMsg{Width: 100, Height: 30})
 	// rows: .., sub, a.txt, b.txt
 	send(m, specialKey(tea.KeyDown), specialKey(tea.KeyDown)) // cursor on a.txt
@@ -700,7 +701,7 @@ func TestSummaryLineShowsSelectionAndCursorEntry(t *testing.T) {
 
 func TestHelpWindowF1(t *testing.T) {
 	root := makeTree(t)
-	m := NewModel(root)
+	m := NewModel(root, i18n.T(i18n.En))
 	send(m, specialKey(tea.KeyF1))
 	if m.modal == nil || m.modal.kind != modalHelp {
 		t.Fatalf("F1 must open the help window")
@@ -716,7 +717,7 @@ func TestHelpWindowF1(t *testing.T) {
 
 func TestMenuF2TogglesHiddenFiles(t *testing.T) {
 	root := makeTree(t)
-	m := NewModel(root)
+	m := NewModel(root, i18n.T(i18n.En))
 	send(m, specialKey(tea.KeyF2))
 	if m.modal == nil || m.modal.kind != modalMenu {
 		t.Fatalf("F2 must open the menu")
@@ -734,7 +735,7 @@ func TestMenuF2TogglesHiddenFiles(t *testing.T) {
 
 func TestMainScreenHeightIsExact(t *testing.T) {
 	root := makeTree(t)
-	m := NewModel(root)
+	m := NewModel(root, i18n.T(i18n.En))
 	for _, size := range []tea.WindowSizeMsg{{Width: 100, Height: 30}, {Width: 120, Height: 40}, {Width: 60, Height: 20}} {
 		send(m, size)
 		lines := strings.Count(m.View().Content, "\n") + 1
@@ -746,7 +747,7 @@ func TestMainScreenHeightIsExact(t *testing.T) {
 
 func TestViewerModalTitleLine(t *testing.T) {
 	root := makeTree(t)
-	m := NewModel(root)
+	m := NewModel(root, i18n.T(i18n.En))
 	send(m, tea.WindowSizeMsg{Width: 100, Height: 30})
 	send(m, specialKey(tea.KeyDown), specialKey(tea.KeyDown)) // a.txt
 	send(m, specialKey(tea.KeyF3))
@@ -771,7 +772,7 @@ func TestViewerModalTitleLine(t *testing.T) {
 // light grey/white ANSI 37 that matches file text (the "white right wall" bug).
 func TestBorderColorsUniform(t *testing.T) {
 	root := makeTree(t)
-	m := NewModel(root)
+	m := NewModel(root, i18n.T(i18n.En))
 	pane := m.View().Content
 
 	pal := config.DefaultPalette()
@@ -926,7 +927,7 @@ func parseCells(line string) []cell {
 // blue on the panel background.
 func TestTitleContrastAndCursorFocus(t *testing.T) {
 	root := makeTree(t)
-	m := NewModel(root)
+	m := NewModel(root, i18n.T(i18n.En))
 	lines := strings.Split(m.View().Content, "\n")
 	half := m.width / 2
 
@@ -1031,7 +1032,7 @@ func TestTitleContrastAndCursorFocus(t *testing.T) {
 // marker, while regular files and the ".." entry are indented by one space.
 func TestRowNamesAligned(t *testing.T) {
 	root := makeTree(t)
-	m := NewModel(root)
+	m := NewModel(root, i18n.T(i18n.En))
 	lines := strings.Split(m.View().Content, "\n")
 	half := m.width / 2
 
@@ -1072,7 +1073,7 @@ func TestRowNamesAligned(t *testing.T) {
 // coming back puts the cursor on the entry it was on before the trip.
 func TestCursorMemoryRestoredOnReturn(t *testing.T) {
 	root := makeTree(t)
-	m := NewModel(root)
+	m := NewModel(root, i18n.T(i18n.En))
 	p := m.activePanel()
 
 	// Rows (dirs first): .., sub, a.txt, b.txt — park on sub and enter it.
@@ -1100,7 +1101,7 @@ func TestCursorMemoryRestoredOnReturn(t *testing.T) {
 // longer exists does not break navigation: the cursor stays at the top.
 func TestCursorMemoryDeletedEntry(t *testing.T) {
 	root := makeTree(t)
-	m := NewModel(root)
+	m := NewModel(root, i18n.T(i18n.En))
 	p := m.activePanel()
 
 	p.moveCursor(1) // sub
@@ -1122,7 +1123,7 @@ func TestCursorMemoryDeletedEntry(t *testing.T) {
 // and carries a function-key bar at the bottom.
 func TestViewerFullScreen(t *testing.T) {
 	root := makeTree(t)
-	m := NewModel(root)
+	m := NewModel(root, i18n.T(i18n.En))
 	// Rows: .., sub, a.txt, b.txt — land on a.txt and open the viewer.
 	send(m, specialKey(tea.KeyDown), specialKey(tea.KeyDown), specialKey(tea.KeyF3))
 	if m.modal == nil || m.modal.kind != modalViewer {

@@ -12,6 +12,7 @@ import (
 
 	"github.com/a-silaev/twingo/internal/editor"
 	"github.com/a-silaev/twingo/internal/fs"
+	"github.com/a-silaev/twingo/internal/i18n"
 	"github.com/a-silaev/twingo/internal/term"
 )
 
@@ -28,6 +29,7 @@ type Model struct {
 	editor   *editor.Model // non-nil while the built-in editor (F4) is open
 
 	cmdline term.CommandLine // bottom command line, always focused
+	tr      *i18n.Strings    // localized UI strings, fixed for the session
 }
 
 // execDoneMsg reports the result of a foreground process (Ctrl+O shell)
@@ -35,8 +37,12 @@ type Model struct {
 type execDoneMsg struct{ err error }
 
 // NewModel creates the application model with both panels starting in dir.
-func NewModel(dir string) *Model {
-	m := &Model{width: 120, height: 30, cmdline: term.NewCommandLine()}
+// tr carries the localized UI strings; nil falls back to the default language.
+func NewModel(dir string, tr *i18n.Strings) *Model {
+	if tr == nil {
+		tr = i18n.T(i18n.Ru)
+	}
+	m := &Model{width: 120, height: 30, cmdline: term.NewCommandLine(), tr: tr}
 	m.cmdline.SetWidth(m.width - 2)
 	// Keep the command line focused from the start so its cursor blinks and
 	// printable keys land in it (Init re-issues the focus command for the
@@ -48,6 +54,7 @@ func NewModel(dir string) *Model {
 			dir:      dir,
 			selected: map[string]bool{},
 			active:   i == 0,
+			tr:       tr,
 		}
 		if err := p.load(); err != nil {
 			m.status = err.Error()
@@ -73,6 +80,7 @@ type panel struct {
 	filter      string
 	showHidden  bool
 	active      bool
+	tr          *i18n.Strings // localized UI strings, shared with the model
 }
 
 // row is a displayable line: either the ".." navigation entry or a file entry.
@@ -254,7 +262,7 @@ func (p *panel) enter() error {
 	// directory/plain-file distinction.
 	if isArchiveFile(r.entry.Name) {
 		if p.isArchive() {
-			return fmt.Errorf("nested archives are not supported")
+			return fmt.Errorf("%s", p.tr.ErrNestedArchive)
 		}
 		archivePath := filepath.Join(p.dir, r.entry.Name)
 		afs, err := fs.NewArchiveFileSystem(archivePath)

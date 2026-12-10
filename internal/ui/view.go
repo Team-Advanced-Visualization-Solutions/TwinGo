@@ -11,6 +11,7 @@ import (
 
 	"github.com/a-silaev/twingo/internal/config"
 	"github.com/a-silaev/twingo/internal/fs"
+	"github.com/a-silaev/twingo/internal/i18n"
 )
 
 // pal is the Norton Commander color palette shared by all UI styles.
@@ -52,11 +53,14 @@ var (
 // fnKey is one entry of the bottom function-key bar.
 type fnKey struct{ key, label string }
 
-// fnKeys is the classic NC function-key bar content.
-var fnKeys = []fnKey{
-	{"1", "Help"}, {"2", "Menu"}, {"3", "View"}, {"4", "Edit"},
-	{"5", "Copy"}, {"6", "RenMov"}, {"7", "Mkdir"}, {"8", "Delete"},
-	{"10", "Quit"},
+// fnKeysFor builds the classic NC function-key bar content in the session
+// language.
+func fnKeysFor(tr *i18n.Strings) []fnKey {
+	return []fnKey{
+		{"1", tr.FnHelp}, {"2", tr.FnMenu}, {"3", tr.FnView}, {"4", tr.FnEdit},
+		{"5", tr.FnCopy}, {"6", tr.FnRenMov}, {"7", tr.FnMkdir}, {"8", tr.FnDelete},
+		{"10", tr.FnQuit},
+	}
 }
 
 // Init implements tea.Model. The command line stays focused for the whole
@@ -115,7 +119,7 @@ func (m *Model) renderMain() string {
 
 // renderHelpBar draws the bottom function-key bar of the main screen.
 func (m *Model) renderHelpBar() string {
-	return fnBar(m.width, fnKeys)
+	return fnBar(m.width, fnKeysFor(m.tr))
 }
 
 // fnBar lays out function-key hints across width columns in the Norton
@@ -153,12 +157,15 @@ func fnBar(width int, keys []fnKey) string {
 	return padDisplay(" "+strings.Join(parts, " "), width)
 }
 
-// viewerKeys is the function-key bar shown at the bottom of the F3 viewer.
-var viewerKeys = []fnKey{
-	{"↑↓", "scroll"},
-	{"PgUp/PgDn", "page"},
-	{"Home/End", "top/bottom"},
-	{"Esc", "close"},
+// viewerKeysFor builds the function-key bar shown at the bottom of the F3
+// viewer in the session language.
+func viewerKeysFor(tr *i18n.Strings) []fnKey {
+	return []fnKey{
+		{"↑↓", tr.VkScroll},
+		{"PgUp/PgDn", tr.VkPage},
+		{"Home/End", tr.VkTopBottom},
+		{"Esc", tr.VkClose},
+	}
 }
 
 // renderCommandLine draws the always-visible command line directly under the
@@ -365,7 +372,7 @@ func displayName(name string, e fs.FileEntry) string {
 func (m *Model) renderSummary(p *panel, innerW int, border lipgloss.Style) string {
 	text := ""
 	if len(p.selected) > 0 {
-		text = fmt.Sprintf("%d selected", len(p.selected))
+		text = fmt.Sprintf(m.tr.SelectedCount, len(p.selected))
 	} else if r, ok := p.currentRow(); ok {
 		if r.isUp {
 			text = ".."
@@ -511,7 +518,7 @@ func (m *Model) renderViewer(mod *modalState) string {
 	for _, line := range strings.Split(mod.viewport.View(), "\n") {
 		lines = append(lines, bgSty.Render(padDisplay(line, w)))
 	}
-	lines = append(lines, bgSty.Render(padDisplay(fnBar(w, viewerKeys), w)))
+	lines = append(lines, bgSty.Render(padDisplay(fnBar(w, viewerKeysFor(m.tr)), w)))
 	return m.fitScreen(strings.Join(lines, "\n"))
 }
 
