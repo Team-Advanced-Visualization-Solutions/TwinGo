@@ -3,6 +3,7 @@ package editor
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -207,20 +208,31 @@ func TestShiftF4WithoutEditorEnv(t *testing.T) {
 	}
 }
 
+// editorPlain strips SGR escape sequences from a rendered line.
+var editorAnsiSeqRe = regexp.MustCompile("\x1b\\[[0-9;]*m")
+
+func editorPlain(s string) string {
+	return editorAnsiSeqRe.ReplaceAllString(s, "")
+}
+
 // TestTitleCarriesStatusNoGutter guards the frameless editor layout: the
 // status fragment lives in the green title line after the file name, and the
-// textarea prompt gutter (┃) is gone — only line numbers remain.
+// textarea gutters (┃ prompt and line numbers) are gone.
 func TestTitleCarriesStatusNoGutter(t *testing.T) {
 	em := New("file.txt", "hello\nworld", nil, i18n.T(i18n.En))
 	em.SetSize(100, 30)
 	content := em.View().Content
-	first := strings.Split(content, "\n")[0]
+	lines := strings.Split(content, "\n")
 	// SetValue places the cursor at the end of the buffer (line 2, col 6).
-	if !strings.Contains(first, "file.txt") || !strings.Contains(first, "Ln 2, Col 6") {
-		t.Fatalf("title line must carry the file name and cursor status, got %q", first)
+	if !strings.Contains(lines[0], "file.txt") || !strings.Contains(lines[0], "Ln 2, Col 6") {
+		t.Fatalf("title line must carry the file name and cursor status, got %q", lines[0])
 	}
 	if strings.Contains(content, "┃") {
 		t.Fatal("textarea prompt gutter must be removed, got ┃ in the rendered screen")
+	}
+	// No line numbers: the first body line starts with the file text.
+	if !strings.HasPrefix(editorPlain(lines[1]), "hello") {
+		t.Fatalf("line-number gutter must be removed, got %q", editorPlain(lines[1]))
 	}
 }
 

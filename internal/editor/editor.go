@@ -60,9 +60,18 @@ func New(path, content string, save func(string) error, tr *i18n.Strings) Model 
 	}
 	ta := textarea.New()
 	ta.SetValue(content)
-	ta.ShowLineNumbers = true
-	ta.Prompt = "" // drop the default ┃ gutter; keep only line numbers
-	ta.Focus()     // accept input from the moment the editor is opened
+	ta.ShowLineNumbers = false // no gutter; the title line carries Ln/Col
+	ta.Prompt = ""             // drop the default ┃ prompt gutter
+	ta.Focus()                 // accept input from the moment the editor is opened
+
+	// Paint the textarea with the deep blue background so the editor matches
+	// the viewer; the default cursor-line style would otherwise render black.
+	styles := ta.Styles()
+	bg := lipgloss.Color(config.DefaultPalette().Background)
+	for _, st := range []*textarea.StyleState{&styles.Focused, &styles.Blurred} {
+		st.CursorLine = st.CursorLine.Copy().Background(bg)
+	}
+	ta.SetStyles(styles)
 
 	m := Model{
 		path:     path,
