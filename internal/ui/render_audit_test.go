@@ -29,9 +29,8 @@ func TestMenuBarAlwaysVisible(t *testing.T) {
 	}
 }
 
-// TestDropdownFitsScreen checks that every F9 dropdown with its drop shadow
-// keeps the screen exactly Height rows by Width columns on several terminal
-// sizes.
+// TestDropdownFitsScreen checks that every F9 dropdown keeps the screen
+// exactly Height rows by Width columns on several terminal sizes.
 func TestDropdownFitsScreen(t *testing.T) {
 	sizes := []tea.WindowSizeMsg{
 		{Width: 100, Height: 30},
@@ -63,14 +62,16 @@ func TestDropdownFitsScreen(t *testing.T) {
 	}
 }
 
-// TestDropdownShadow checks that the open dropdown carries its black drop
-// shadow: two black columns right of the box and one black row below it.
-func TestDropdownShadow(t *testing.T) {
+// TestDropdownNoShadow checks that the open dropdown has no drop shadow: the
+// cells right of the box keep the panel content, and the row below the box is
+// identical to the same row rendered without the dropdown open.
+func TestDropdownNoShadow(t *testing.T) {
 	root := makeTree(t)
 	m := NewModel(root, i18n.T(i18n.En))
 	send(m, tea.WindowSizeMsg{Width: 100, Height: 30})
+	closed := strings.Split(m.View().Content, "\n")
 	send(m, specialKey(tea.KeyF9))
-	lines := strings.Split(m.View().Content, "\n")
+	open := strings.Split(m.View().Content, "\n")
 	sections := m.menuSections()
 	names := make([]string, len(sections))
 	for i, s := range sections {
@@ -82,27 +83,28 @@ func TestDropdownShadow(t *testing.T) {
 	// The box sits directly under the menu bar, so box row r lands on
 	// screen line r+1 (menu bar is line 0).
 	for r := range box {
-		black := 0
-		for _, c := range parseCells(lines[r+1]) {
-			if c.col >= x+boxW && c.col < x+boxW+2 && c.bg == 40 {
-				black++
-			}
+		// Columns right of the box must keep the closed-screen content,
+		// not a black shadow bar. Slice by runes: all rendered glyphs are
+		// single-width here.
+		wantRunes := []rune(plain(closed[r+1]))
+		gotRunes := []rune(plain(open[r+1]))
+		var wantRight, gotRight string
+		if len(wantRunes) >= x+boxW {
+			wantRight = string(wantRunes[x+boxW:])
 		}
-		if black != 2 {
-			t.Fatalf("box row %d: expected 2 black shadow columns at %d..%d, got %d",
-				r, x+boxW, x+boxW+1, black)
+		if len(gotRunes) >= x+boxW {
+			gotRight = string(gotRunes[x+boxW:])
+		}
+		if gotRight != wantRight {
+			t.Fatalf("box row %d: content right of the box changed (shadow?),\n got %q\nwant %q",
+				r, gotRight, wantRight)
 		}
 	}
-	// Bottom shadow: a black-background row below the box.
+	// The row below the box must be untouched panel content.
 	by := len(box) + 1
-	black := 0
-	for _, c := range parseCells(lines[by]) {
-		if c.col >= x && c.col < x+boxW+2 && c.bg == 40 {
-			black++
-		}
-	}
-	if black < boxW {
-		t.Fatalf("bottom shadow row must be black below the box, got %d black columns", black)
+	if plain(open[by]) != plain(closed[by]) {
+		t.Fatalf("row below the dropdown changed (bottom shadow?),\n got %q\nwant %q",
+			plain(open[by]), plain(closed[by]))
 	}
 }
 

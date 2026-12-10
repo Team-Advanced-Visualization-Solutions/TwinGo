@@ -56,7 +56,6 @@ var (
 	menuBoxSty    = lipgloss.NewStyle().Foreground(lipgloss.Color("15")).Background(lipgloss.Color("6"))
 	menuSelSty    = lipgloss.NewStyle().Foreground(lipgloss.Color("15")).Background(lipgloss.Color("0"))
 	menuAccelSty  = lipgloss.NewStyle().Foreground(lipgloss.Color("11")).Background(lipgloss.Color("6"))
-	menuShadowSty = lipgloss.NewStyle().Background(lipgloss.Color("0"))
 )
 
 // fnKey is one entry of the bottom function-key bar.
@@ -149,8 +148,8 @@ func menuSectionX(names []string, idx int) int {
 }
 
 // renderMain renders the top menu bar and the two-panel layout without an
-// open modal. When the F9 dropdown is open it is overlaid on the panel area
-// with its black drop shadow, keeping the screen dimensions intact.
+// open modal. When the F9 dropdown is open it is overlaid on the panel area,
+// keeping the screen dimensions intact.
 func (m *Model) renderMain() string {
 	w := m.panelWidth()
 	left := m.renderPanel(m.panels[0], w)
@@ -251,8 +250,7 @@ func (m *Model) dropdownGeometry(bodyH int) (box []string, x int, ok bool) {
 	}
 	box = m.renderDropdown(sections[m.menuSection])
 	boxW := lipgloss.Width(box[0])
-	// Keep room for the bottom shadow row inside the panel area.
-	maxH := bodyH - 1
+	maxH := bodyH
 	if maxH < 2 {
 		return nil, 0, false
 	}
@@ -268,8 +266,8 @@ func (m *Model) dropdownGeometry(bodyH int) (box []string, x int, ok bool) {
 		box = trimmed
 	}
 	x = menuSectionX(names, m.menuSection)
-	if x > m.width-boxW-2 {
-		x = m.width - boxW - 2
+	if x > m.width-boxW {
+		x = m.width - boxW
 	}
 	if x < 0 {
 		x = 0
@@ -277,28 +275,22 @@ func (m *Model) dropdownGeometry(bodyH int) (box []string, x int, ok bool) {
 	return box, x, true
 }
 
-// overlayDropdown draws the open F9 dropdown with its black drop shadow over
-// the panel lines, keeping the screen dimensions intact: the box replaces the
-// covered cells and the shadow runs two columns right and one row below it.
+// overlayDropdown draws the open F9 dropdown over the panel lines, keeping
+// the screen dimensions intact: the box replaces the covered cells and the
+// remaining part of each line is preserved behind it.
 func (m *Model) overlayDropdown(lines []string) []string {
 	box, x, ok := m.dropdownGeometry(len(lines))
 	if !ok {
 		return lines
 	}
 	boxW := lipgloss.Width(box[0])
-	shadowRight := menuShadowSty.Render(strings.Repeat(" ", 2))
 	for r, row := range box {
 		y := r
 		if y >= len(lines) {
 			break
 		}
 		line := padDisplay(lines[y], m.width)
-		lines[y] = clipANSI(line, x) + row + shadowRight + dropANSI(line, x+boxW+2)
-	}
-	by := len(box)
-	if by < len(lines) {
-		line := padDisplay(lines[by], m.width)
-		lines[by] = clipANSI(line, x) + menuShadowSty.Render(strings.Repeat(" ", boxW+2)) + dropANSI(line, x+boxW+2)
+		lines[y] = clipANSI(line, x) + row + dropANSI(line, x+boxW)
 	}
 	return lines
 }
@@ -570,15 +562,15 @@ func (m *Model) renderPanelTop(p *panel, innerW int, border lipgloss.Style) stri
 	// title bar reads as one solid inverted segment.
 	titleStr := titleSty.Render(" " + title + " ")
 
-	fill := innerW - lipgloss.Width(titleStr) - 2
+	fill := innerW - lipgloss.Width(titleStr) - 1
 	if fill < 0 {
 		fill = 0
 	}
-	// The title is indented two columns from the left panel edge; every
-	// border segment is wrapped in the border style separately: the embedded
-	// title carries its own SGR state, so the fill after it must re-apply the
-	// border foreground to keep all four sides the same color.
-	return border.Render("┌  ") + titleStr + border.Render(strings.Repeat("─", fill)+"┐")
+	// The top border runs straight from the corner into the title: ┌─ title ───┐;
+	// every border segment is wrapped in the border style separately: the
+	// embedded title carries its own SGR state, so the fill after it must
+	// re-apply the border foreground to keep all four sides the same color.
+	return border.Render("┌─") + titleStr + border.Render(strings.Repeat("─", fill)+"┐")
 }
 
 // renderRow draws a single file row inside the panel borders.
