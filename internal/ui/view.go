@@ -20,8 +20,10 @@ var (
 	titleStyle        = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(pal.BorderActive))
 	activeBorderSty   = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.BorderActive))
 	inactiveBorderSty = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.BorderIdle))
-	activeTitleSty    = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(pal.TitleActiveFg)).Background(lipgloss.Color(pal.TitleActiveBg))
-	inactiveTitleSty  = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(pal.BorderIdle))
+	// Panel titles are strictly black on cyan for the active panel and light
+	// blue on blue for the inactive one, so both read with high contrast.
+	activeTitleSty    = lipgloss.NewStyle().Foreground(lipgloss.Color("0")).Background(lipgloss.Color("6"))
+	inactiveTitleSty  = lipgloss.NewStyle().Foreground(lipgloss.Color("14")).Background(lipgloss.Color("4"))
 	panelBgSty        = lipgloss.NewStyle().Background(lipgloss.Color(pal.Background))
 	dirStyle          = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(pal.DirColor))
 	fileStyle         = lipgloss.NewStyle().Foreground(lipgloss.Color(pal.FileColor))
@@ -103,17 +105,38 @@ func (m *Model) renderMain() string {
 	right := m.renderPanel(m.panels[1], w)
 
 	body := lipgloss.JoinHorizontal(lipgloss.Top, left, right)
-	return m.fitScreen(strings.Join([]string{body, m.renderCommandLine(), renderHelpBar()}, "\n"))
+	return m.fitScreen(strings.Join([]string{body, m.renderCommandLine(), m.renderHelpBar()}, "\n"))
 }
 
 // renderHelpBar draws the bottom function-key bar: numbers in grey on black,
-// labels in black on cyan, as in Norton Commander.
-func renderHelpBar() string {
-	parts := make([]string, 0, len(fnKeys))
-	for _, k := range fnKeys {
-		parts = append(parts, fnKeySty.Render(k.key)+fnLabelSty.Render(k.label))
+// labels in black on cyan, as in Norton Commander. The keys are distributed
+// evenly across the full terminal width: every button's cyan background is
+// extended with spaces on the right so the bar spans the whole screen.
+func (m *Model) renderHelpBar() string {
+	n := len(fnKeys)
+	width := m.width
+	if n == 0 || width <= 0 {
+		parts := make([]string, 0, n)
+		for _, k := range fnKeys {
+			parts = append(parts, fnKeySty.Render(k.key)+fnLabelSty.Render(k.label))
+		}
+		return strings.Join(parts, " ")
 	}
-	return strings.Join(parts, " ")
+	seg := width / n
+	extra := width % n
+	parts := make([]string, 0, n)
+	for i, k := range fnKeys {
+		btn := fnKeySty.Render(k.key) + fnLabelSty.Render(k.label)
+		target := seg
+		if i == n-1 {
+			target += extra
+		}
+		if w := lipgloss.Width(btn); w < target {
+			btn += fnLabelSty.Render(strings.Repeat(" ", target-w))
+		}
+		parts = append(parts, btn)
+	}
+	return strings.Join(parts, "")
 }
 
 // renderCommandLine draws the always-visible command line directly under the
@@ -219,7 +242,9 @@ func (m *Model) renderPanelTop(p *panel, innerW int, border lipgloss.Style) stri
 	if p.active {
 		titleSty = activeTitleSty
 	}
-	titleStr := " " + titleSty.Render(title) + " "
+	// The title and the spaces around it share the title background so the
+	// title bar reads as one solid inverted segment.
+	titleStr := titleSty.Render(" " + title + " ")
 
 	fill := innerW - lipgloss.Width(titleStr)
 	if fill < 0 {
@@ -227,7 +252,10 @@ func (m *Model) renderPanelTop(p *panel, innerW int, border lipgloss.Style) stri
 	}
 	leftFill := fill / 2
 	rightFill := fill - leftFill
-	return border.Render("╔" + strings.Repeat("═", leftFill) + titleStr + strings.Repeat("═", rightFill) + "╗")
+	// Every border segment is wrapped in the border style separately: the
+	// embedded title carries its own SGR state, so the fill after it must
+	// re-apply the border foreground to keep all four sides the same color.
+	return border.Render("╔"+strings.Repeat("═", leftFill)) + titleStr + border.Render(strings.Repeat("═", rightFill)+"╗")
 }
 
 // renderRow draws a single file row inside the panel borders.
