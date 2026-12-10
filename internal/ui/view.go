@@ -282,10 +282,9 @@ func (m *Model) renderRowContent(p *panel, r row, isCursor bool, innerW int) str
 	if !p.active {
 		cursorSty = idleCursorTextSty
 	}
-	// Rows are indented by two spaces; the cursor row carries no triangle
-	// marker, only the cursor coloration.
-	marker := "  "
-
+	// Rows carry no indent: the name starts right after the frame column so
+	// both sides of the row are flush, and the cursor row is distinguished
+	// only by its coloration.
 	var name string
 	if r.isUp {
 		name = styledName("..", r.entry, isCursor, cursorSty)
@@ -302,11 +301,11 @@ func (m *Model) renderRowContent(p *panel, r row, isCursor bool, innerW int) str
 	}
 	infoStr := infoSty.Render(info)
 
-	gap := innerW - lipgloss.Width(marker) - lipgloss.Width(name) - lipgloss.Width(infoStr)
+	gap := innerW - lipgloss.Width(name) - lipgloss.Width(infoStr)
 	if gap < 1 {
 		gap = 1
 	}
-	line := marker + name + strings.Repeat(" ", gap) + infoStr
+	line := name + strings.Repeat(" ", gap) + infoStr
 	return padDisplay(line, innerW)
 }
 
@@ -329,10 +328,11 @@ func styledName(name string, e fs.FileEntry, isCursor bool, cursorSty lipgloss.S
 	}
 }
 
-// displayName appends the trailing slash used for directories.
+// displayName prefixes directory names with a leading slash, as in the
+// classic NC file panels. The ".." parent entry keeps its plain form.
 func displayName(name string, e fs.FileEntry) string {
-	if e.IsDir && !strings.HasSuffix(name, "/") {
-		return name + "/"
+	if e.IsDir && name != ".." && !strings.HasPrefix(name, "/") {
+		return "/" + name
 	}
 	return name
 }
