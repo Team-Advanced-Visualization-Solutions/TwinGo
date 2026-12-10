@@ -1011,3 +1011,45 @@ func TestTitleContrastAndCursorFocus(t *testing.T) {
 		t.Fatal("inactive panel cursor row must use muted blue text on the panel background")
 	}
 }
+
+// TestRowNamesAligned verifies that every entry name starts in the same
+// display column: directories spend the first content column on their "/"
+// marker, while regular files and the ".." entry are indented by one space.
+func TestRowNamesAligned(t *testing.T) {
+	root := makeTree(t)
+	m := NewModel(root)
+	lines := strings.Split(m.View().Content, "\n")
+	half := m.width / 2
+
+	prefixOf := func(line string) map[int]rune {
+		left := map[int]rune{}
+		for _, c := range parseCells(line) {
+			if c.col < half && c.col >= 1 && c.col <= 4 {
+				left[c.col] = c.ch
+			}
+		}
+		return left
+	}
+
+	var dirRow, fileRow, upRow bool
+	for _, line := range lines {
+		left := prefixOf(line)
+		switch {
+		case left[1] == '/' && left[2] == 's' && left[3] == 'u' && left[4] == 'b':
+			dirRow = true
+		case left[1] == ' ' && left[2] == 'a' && left[3] == '.':
+			fileRow = true
+		case left[1] == ' ' && left[2] == '.' && left[3] == '.':
+			upRow = true
+		}
+	}
+	if !dirRow {
+		t.Fatal("directory row must start with the / marker in column 1")
+	}
+	if !fileRow {
+		t.Fatal("file row must be indented by one space")
+	}
+	if !upRow {
+		t.Fatal(".. row must be indented by one space")
+	}
+}

@@ -282,9 +282,14 @@ func (m *Model) renderRowContent(p *panel, r row, isCursor bool, innerW int) str
 	if !p.active {
 		cursorSty = idleCursorTextSty
 	}
-	// Rows carry no indent: the name starts right after the frame column so
-	// both sides of the row are flush, and the cursor row is distinguished
-	// only by its coloration.
+	// Entries without the leading directory slash (regular files and "..")
+	// are indented by one space so every entry name starts in the same
+	// column: directories spend that column on their "/" marker.
+	indent := ""
+	if r.isUp || !r.entry.IsDir {
+		indent = " "
+	}
+
 	var name string
 	if r.isUp {
 		name = styledName("..", r.entry, isCursor, cursorSty)
@@ -301,11 +306,11 @@ func (m *Model) renderRowContent(p *panel, r row, isCursor bool, innerW int) str
 	}
 	infoStr := infoSty.Render(info)
 
-	gap := innerW - lipgloss.Width(name) - lipgloss.Width(infoStr)
+	gap := innerW - lipgloss.Width(indent) - lipgloss.Width(name) - lipgloss.Width(infoStr)
 	if gap < 1 {
 		gap = 1
 	}
-	line := name + strings.Repeat(" ", gap) + infoStr
+	line := indent + name + strings.Repeat(" ", gap) + infoStr
 	return padDisplay(line, innerW)
 }
 
